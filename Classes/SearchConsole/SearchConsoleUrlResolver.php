@@ -10,6 +10,7 @@ use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Routing\PageArguments;
 use TYPO3\CMS\Core\Routing\RouteNotFoundException;
 use TYPO3\CMS\Core\Routing\SiteMatcher;
+use TYPO3\CMS\Core\Routing\SiteRouteResult;
 use TYPO3\CMS\Core\Site\Entity\SiteInterface;
 
 /**
@@ -44,6 +45,21 @@ class SearchConsoleUrlResolver
             $request = new ServerRequest(new Uri($normalizedUrl), 'GET');
 
             $routeResult = $this->siteMatcher->matchRequest($request);
+
+            // SiteMatcher resolves against ALL configured sites, independently
+            // of the $site the caller handed us. In a multi-site install, a
+            // normalized URL can coincidentally match a *different* site's
+            // base - PageRouter::matchRequest() would then happily resolve a
+            // page from that other site's tree using $routeResult's tail,
+            // silently misattributing the result instead of failing. Only
+            // trust the match if SiteMatcher actually resolved the same site.
+            if (
+                !$routeResult instanceof SiteRouteResult
+                || $routeResult->getSite()->getIdentifier() !== $site->getIdentifier()
+            ) {
+                return $unresolved;
+            }
+
             $pageArguments = $site->getRouter()->matchRequest($request, $routeResult);
 
             if (!$pageArguments instanceof PageArguments) {
