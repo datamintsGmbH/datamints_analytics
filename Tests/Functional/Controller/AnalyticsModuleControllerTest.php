@@ -270,6 +270,37 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
     }
 
     /**
+     * @test
+     */
+    public function indexActionAssignsSearchConsoleDataForASelectedPage(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pool = $this->getConnectionPool();
+
+        $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'content_namespace' => null, 'content_identifier' => null, 'pageviews' => 12, 'unique_visitors' => 9,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_gsc_page')->insert('tx_analytics_gsc_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8,
+            'clicks' => 4, 'impressions' => 40, 'position_sum' => 110,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_gsc_query')->insert('tx_analytics_gsc_query', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'query' => 'top query',
+            'clicks' => 4, 'impressions' => 40, 'position_sum' => 110,
+        ]);
+
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $response = $subject->indexAction($request);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('top query', (string)$response->getBody());
+    }
+
+    /**
      * ModuleTemplateFactory::create() requires both an authenticated backend user (BE_USER)
      * and an initialized LanguageService (LANG) in $GLOBALS - both are normally set up by the
      * BackendUserAuthenticator PSR-15 middleware during a real Backend request, which does not

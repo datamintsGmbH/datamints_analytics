@@ -416,6 +416,82 @@ class SummaryRepository
     }
 
     /**
+     * @return array{clicks:int, impressions:int, ctr:float, position:float}
+     */
+    public function getSearchConsoleSummaryForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $row = $queryBuilder
+            ->selectLiteral('SUM(clicks) AS clicks', 'SUM(impressions) AS impressions', 'SUM(position_sum) AS position_sum')
+            ->from('tx_analytics_gsc_page')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAssociative();
+
+        $clicks = (int)($row['clicks'] ?? 0);
+        $impressions = (int)($row['impressions'] ?? 0);
+        $positionSum = (float)($row['position_sum'] ?? 0);
+
+        return [
+            'clicks' => $clicks,
+            'impressions' => $impressions,
+            'ctr' => $impressions > 0 ? $clicks / $impressions : 0.0,
+            'position' => $impressions > 0 ? $positionSum / $impressions : 0.0,
+        ];
+    }
+
+    /**
+     * @return array<int, array{query:string, clicks:int, impressions:int, ctr:float, position:float}>
+     */
+    public function getTopSearchQueriesForPage(int $pageId, int $days, int $limit = 10): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_query');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral(
+                'query',
+                'SUM(clicks) AS clicks',
+                'SUM(impressions) AS impressions',
+                'SUM(position_sum) AS position_sum'
+            )
+            ->from('tx_analytics_gsc_query')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('query')
+            ->orderBy('clicks', 'DESC')
+            ->setMaxResults($limit)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static function (array $row): array {
+                $clicks = (int)$row['clicks'];
+                $impressions = (int)$row['impressions'];
+                $positionSum = (float)$row['position_sum'];
+
+                return [
+                    'query' => (string)$row['query'],
+                    'clicks' => $clicks,
+                    'impressions' => $impressions,
+                    'ctr' => $impressions > 0 ? $clicks / $impressions : 0.0,
+                    'position' => $impressions > 0 ? $positionSum / $impressions : 0.0,
+                ];
+            },
+            $rows
+        );
+    }
+
+    /**
      * @return array<string,int>
      */
     public function getDailyPageviewsSeriesForPage(int $pageId, int $days): array

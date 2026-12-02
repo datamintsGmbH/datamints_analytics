@@ -131,6 +131,38 @@
             </tbody>
         </table>
 
+        <h3>Google Search Console</h3>
+        <p>
+            Klicks: {searchConsoleSummary.clicks}, Impressionen: {searchConsoleSummary.impressions},
+            CTR: <f:format.number decimals="2">{searchConsoleSummary.ctr}</f:format.number>,
+            Durchschnittliche Position: <f:format.number decimals="1">{searchConsoleSummary.position}</f:format.number>
+        </p>
+        <p>GSC-Klicks vs. organische Pageviews: {searchConsoleSummary.clicks} / {organicPageviews}</p>
+
+        <h4>Top-Suchanfragen</h4>
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Suchanfrage</th>
+                    <th>Klicks</th>
+                    <th>Impressionen</th>
+                    <th>CTR</th>
+                    <th>Position</th>
+                </tr>
+            </thead>
+            <tbody>
+                <f:for each="{topSearchQueries}" as="searchQuery">
+                    <tr>
+                        <td>{searchQuery.query}</td>
+                        <td>{searchQuery.clicks}</td>
+                        <td>{searchQuery.impressions}</td>
+                        <td><f:format.number decimals="2">{searchQuery.ctr}</f:format.number></td>
+                        <td><f:format.number decimals="1">{searchQuery.position}</f:format.number></td>
+                    </tr>
+                </f:for>
+            </tbody>
+        </table>
+
         <h3>Unterseiten</h3>
         <f:render partial="PageRankingList" arguments="{pages: subpages, emptyText: 'Diese Seite hat keine Unterseiten.'}" />
 

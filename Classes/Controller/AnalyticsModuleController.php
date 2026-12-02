@@ -159,6 +159,8 @@ class AnalyticsModuleController
         );
         $visitorTypeBreakdown = $this->summaryRepository->getVisitorTypeBreakdownForPage($pageId, $days);
         $bounceStats = $this->summaryRepository->getBounceStatsForPage($pageId, $days);
+        $searchConsoleSummary = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days);
+        $topSearchQueries = $this->summaryRepository->getTopSearchQueriesForPage($pageId, $days, 10);
 
         $childPageIds = $this->pageRepository->getChildPageIds($pageId);
         // array union (not array_merge, which renumbers integer keys): real
@@ -189,6 +191,11 @@ class AnalyticsModuleController
             'bounceStats' => $bounceStats,
             'subpages' => $subpages,
             'nextPages' => $nextPages,
+            'searchConsoleSummary' => $searchConsoleSummary,
+            'topSearchQueries' => $topSearchQueries,
+            // "organic" here means search-engine referrals, which is what ReferrerClassifier
+            // labels 'search' (not 'organic') in referrerTypeBreakdown - see Classes/Service/ReferrerClassifier.php.
+            'organicPageviews' => $referrerTypeBreakdown['search'] ?? 0,
         ]);
         $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
