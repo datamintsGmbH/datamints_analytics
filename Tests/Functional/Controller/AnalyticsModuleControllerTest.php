@@ -10,6 +10,8 @@ use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use Datamints\Analytics\Service\PeakDetector;
+use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -79,7 +81,9 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
             $pageRepository,
             new PageRankingBuilder($pageRepository),
             $accessibleSiteResolver,
-            $siteFinder
+            $siteFinder,
+            GeneralUtility::makeInstance(UriBuilder::class),
+            new PeakDetector()
         );
         $request = $this->createBackendRequest()->withQueryParams([]);
 
