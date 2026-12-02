@@ -7,6 +7,7 @@ namespace Datamints\Analytics\Tests\Functional\Command;
 use Datamints\Analytics\Command\SearchConsoleImportCommand;
 use Datamints\Analytics\Domain\Repository\SearchConsoleRepository;
 use Datamints\Analytics\SearchConsole\SearchConsoleImportService;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Yaml\Yaml;
 use TYPO3\CMS\Core\Core\Environment;
@@ -181,5 +182,47 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
         $tester->execute(['--site' => self::SITE_IDENTIFIER]);
 
         self::assertSame(0, $tester->getStatusCode());
+    }
+
+    /**
+     * Mirrors SearchConsoleSyncTaskTest::executeReturnsTrueAndDoesNotPropagateWhenImportRangeThrows(),
+     * but across two sites: one site's importRange() throwing must not
+     * prevent the other site from being processed in the same invocation.
+     *
+     * @test
+     */
+    public function oneSiteFailingDoesNotPreventOtherSitesFromBeingProcessed(): void
+    {
+        $this->writeSiteConfigurationWithSearchConsoleProperty('sc-domain:example.de');
+        $this->writeSiteConfiguration('other-site', 'sc-domain:other.de');
+
+        $calledProperties = [];
+        $importService = $this->createMock(SearchConsoleImportService::class);
+        $importService->expects(self::exactly(2))->method('importRange')
+            ->willReturnCallback(function (
+                $site,
+                string $siteUrl,
+                string $startDate,
+                string $endDate
+            ) use (&$calledProperties): void {
+                $calledProperties[] = $siteUrl;
+                if ($siteUrl === 'sc-domain:example.de') {
+                    throw new \RuntimeException('403 from Google');
+                }
+            });
+
+        $repository = new SearchConsoleRepository();
+        $tester = new CommandTester(new SearchConsoleImportCommand($importService, $repository));
+        $tester->execute([]);
+
+        // Both sites' importRange() calls actually happened - proven by
+        // both properties showing up, not just that the command returned
+        // without throwing.
+        self::assertContains('sc-domain:example.de', $calledProperties);
+        self::assertContains('sc-domain:other.de', $calledProperties);
+        // A failing site is reported as a non-zero exit code, but it must
+        // not have stopped the other site from being processed (asserted
+        // above).
+        self::assertSame(Command::FAILURE, $tester->getStatusCode());
     }
 }

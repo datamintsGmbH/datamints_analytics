@@ -12,6 +12,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use TYPO3\CMS\Core\Log\LogManager;
 use TYPO3\CMS\Core\Site\Entity\SiteInterface;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -60,6 +61,7 @@ class SearchConsoleImportCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $backfill = (bool)$input->getOption('backfill');
         $siteOption = $input->getOption('site');
+        $hadFailure = false;
 
         foreach ($this->sitesToProcess($siteOption === null ? null : (string)$siteOption) as $site) {
             $settings = AnalyticsSiteSettings::fromSiteConfiguration($site->getConfiguration());
@@ -68,11 +70,33 @@ class SearchConsoleImportCommand extends Command
                 continue;
             }
 
-            if ($backfill) {
-                $this->runBackfill($site, $settings->searchConsoleProperty);
-            } else {
-                $this->runTrailingWindow($site, $settings->searchConsoleProperty);
+            try {
+                if ($backfill) {
+                    $this->runBackfill($site, $settings->searchConsoleProperty);
+                } else {
+                    $this->runTrailingWindow($site, $settings->searchConsoleProperty);
+                }
+            } catch (\Throwable $exception) {
+                // One site's failure (network error, 403, expired token, ...)
+                // must never abort the run for the other sites - mirrors
+                // SearchConsoleSyncTask::execute()'s per-site isolation.
+                // Progress already persisted for this site's completed
+                // months (backfill) stays intact either way.
+                $hadFailure = true;
+                GeneralUtility::makeInstance(LogManager::class)
+                    ->getLogger(static::class)
+                    ->error(sprintf(
+                        'Google Search Console import failed for site "%s": %s',
+                        $site->getIdentifier(),
+                        $exception->getMessage()
+                    ));
             }
+        }
+
+        if ($hadFailure) {
+            $io->error('Google Search Console import finished with at least one site failing - see the log for details.');
+
+            return Command::FAILURE;
         }
 
         $io->success('Google Search Console import finished.');
