@@ -20,6 +20,13 @@ services:
         description: 'Generates fake analytics events for local testing and aggregates them.'
         schedulable: false
 
+  Datamints\Analytics\Command\SearchConsoleImportCommand:
+    tags:
+      - name: 'console.command'
+        command: 'analytics:gsc:import'
+        description: 'Importiert Google Search Console Daten (taeglich oder rueckwirkend mit --backfill).'
+        schedulable: false
+
   Datamints\Analytics\ContentContext\NewsContentContextResolver:
     tags:
       - name: datamints.analytics.content_context_resolver
