@@ -35,6 +35,9 @@ services:
     arguments:
       $resolvers: !tagged_iterator datamints.analytics.content_context_resolver
 
+  Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver:
+    public: true
+
   Datamints\Analytics\Service\VisitorHashService:
     factory: ['Datamints\Analytics\Configuration\VisitorHashServiceFactory', 'create']
 
