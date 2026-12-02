@@ -38,6 +38,12 @@ services:
   Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver:
     public: true
 
+  Datamints\Analytics\SearchConsole\SearchConsoleImportService:
+    public: true
+
+  Datamints\Analytics\SearchConsole\SearchConsoleClientInterface:
+    factory: ['Datamints\Analytics\Configuration\SearchConsoleClientFactory', 'create']
+
   Datamints\Analytics\Service\VisitorHashService:
     factory: ['Datamints\Analytics\Configuration\VisitorHashServiceFactory', 'create']
 
