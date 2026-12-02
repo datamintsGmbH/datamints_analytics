@@ -1,0 +1,142 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:if condition="{noPageSelected}">
+    <f:then>
+        <p>Bitte eine Seite im Seitenbaum auswählen, um die Analytics-Übersicht dieser Seite zu sehen.</p>
+
+        <h3>Seiten ohne/mit wenig Traffic (30 Tage)</h3>
+        <p>Diese Seiten haben ueber alle zugaenglichen Sites am wenigsten Aufrufe erhalten - moegliche Kandidaten fuer SEO-Optimierung oder eine Ueberpruefung, ob sie noch benoetigt werden.</p>
+        <f:render partial="PageRankingList" arguments="{pages: lowTrafficPages, emptyText: 'Keine Daten vorhanden.'}" />
+    </f:then>
+    <f:else>
+        <h2>Aufrufe der letzten {days} Tage (Seite {pageId})</h2>
+        <p>Gesamt: {totalPageviews} Pageviews, {totalUniqueVisitors} Unique Visitors</p>
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Inhalt</th>
+                    <th>Pageviews</th>
+                    <th>Unique Visitors</th>
+                </tr>
+            </thead>
+            <tbody>
+                <f:for each="{rows}" as="row">
+                    <tr>
+                        <td><f:if condition="{row.label}"><f:then>{row.label}</f:then><f:else>Seite gesamt</f:else></f:if></td>
+                        <td>{row.pageviews}</td>
+                        <td>{row.unique_visitors}</td>
+                    </tr>
+                </f:for>
+            </tbody>
+        </table>
+
+        <p>Sessions gestartet auf dieser Seite: {bounceStats.sessions}, davon Bounces: {bounceStats.bounces} ({bounceStats.rate}%).</p>
+
+        <h3>Pageviews-Verlauf</h3>
+        <div style="height: 300px;">
+            <canvas
+                data-analytics-chart='1'
+                data-chart-type='line'
+                data-chart-label='Pageviews'
+                data-chart-colors='["#6a5acd"]'
+                data-chart-dict='{pageviewsSeries -> f:format.json()}'
+            ></canvas>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px;">
+            <div style="flex: 1 1 280px; min-width: 240px;">
+                <h3>Geräte</h3>
+                <div style="height: 250px;">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='doughnut'
+                        data-chart-label='Geraete'
+                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69"]'
+                        data-chart-dict='{deviceBreakdown -> f:format.json()}'
+                    ></canvas>
+                </div>
+            </div>
+
+            <div style="flex: 1 1 280px; min-width: 240px;">
+                <h3>Browser</h3>
+                <div style="height: 250px;">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='doughnut'
+                        data-chart-label='Browser'
+                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9","#dc143c","#4682b4","#9370db","#3cb371","#cd853f"]'
+                        data-chart-dict='{browserBreakdown -> f:format.json()}'
+                    ></canvas>
+                </div>
+            </div>
+
+            <div style="flex: 1 1 280px; min-width: 240px;">
+                <h3>Referrer</h3>
+                <div style="height: 250px;">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='doughnut'
+                        data-chart-label='Referrer'
+                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
+                        data-chart-dict='{referrerTypeBreakdown -> f:format.json()}'
+                    ></canvas>
+                </div>
+            </div>
+
+            <div style="flex: 1 1 280px; min-width: 240px;">
+                <h3>Bot vs. Mensch</h3>
+                <div style="height: 250px;">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='doughnut'
+                        data-chart-label='Bot vs. Mensch'
+                        data-chart-colors='["#6a5acd","#dc143c"]'
+                        data-chart-dict='{trafficTypeBreakdown -> f:format.json()}'
+                    ></canvas>
+                </div>
+            </div>
+
+            <div style="flex: 1 1 280px; min-width: 240px;">
+                <h3>Sprache</h3>
+                <div style="height: 250px;">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='doughnut'
+                        data-chart-label='Sprache'
+                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
+                        data-chart-dict='{languageBreakdown -> f:format.json()}'
+                    ></canvas>
+                </div>
+            </div>
+
+            <div style="flex: 1 1 280px; min-width: 240px;">
+                <h3>Neu vs. Wiederkehrend</h3>
+                <div style="height: 250px;">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='doughnut'
+                        data-chart-label='Neu vs. Wiederkehrend'
+                        data-chart-colors='["#6a5acd","#20b2aa"]'
+                        data-chart-dict='{visitorTypeBreakdown -> f:format.json()}'
+                    ></canvas>
+                </div>
+            </div>
+        </div>
+
+        <h4>Top-Referrer-Domains</h4>
+        <table class="table table-striped">
+            <tbody>
+                <f:for each="{topReferrerHosts}" as="referrer">
+                    <tr><td>{referrer.referrer_host}</td><td>{referrer.hits}</td></tr>
+                </f:for>
+            </tbody>
+        </table>
+
+        <h3>Unterseiten</h3>
+        <f:render partial="PageRankingList" arguments="{pages: subpages, emptyText: 'Diese Seite hat keine Unterseiten.'}" />
+
+        <h3>Nächste Seiten (Top 10)</h3>
+        <p>Wohin Besucher von dieser Seite aus als nächstes navigieren (aggregiert, anonym - keine Einzel-Besucher-Verfolgung).</p>
+        <f:render partial="PageRankingList" arguments="{pages: nextPages, emptyText: 'Keine weiteren Seitenaufrufe im Zeitraum.'}" />
+    </f:else>
+</f:if>
+</html>

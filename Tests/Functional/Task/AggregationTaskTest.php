@@ -1,0 +1,511 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Datamints\Analytics\Tests\Functional\Task;
+
+use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use Datamints\Analytics\Task\AggregationTask;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Scheduler\Scheduler;
+use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
+
+class AggregationTaskTest extends FunctionalTestCase
+{
+    protected $testExtensionsToLoad = [
+        'typo3conf/ext/datamints_analytics',
+    ];
+
+    protected $configurationToUseInTestInstance = [
+        'SYS' => ['encryptionKey' => 'test-encryption-key'],
+    ];
+
+    /**
+     * @test
+     */
+    public function rebuildDayAggregatesRawEventsCorrectly(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        foreach (['hash-a', 'hash-a', 'hash-b'] as $hash) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $day + 3600,
+                'site_identifier' => 'main',
+                'page_id' => 8,
+                'language_uid' => 0,
+                'url_path' => '/news/example',
+                'visitor_hash' => $hash,
+                'referrer_type' => 'direct',
+                'device_type' => 'desktop',
+                'content_namespace' => null,
+                'content_identifier' => null,
+            ]);
+        }
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $rows = $summaryRepository->getPageSummary(8, 1);
+        self::assertSame(3, (int)$rows[0]['pageviews']);
+        self::assertSame(2, (int)$rows[0]['unique_visitors']);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayIsIdempotent(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $rows = $summaryRepository->getPageSummary(8, 1);
+        self::assertCount(1, $rows);
+        self::assertSame(1, (int)$rows[0]['pageviews']);
+    }
+
+    /**
+     * @test
+     */
+    public function aggregationUsesUtcDayBucketFromGetDaysNeedingAggregation(): void
+    {
+        $requestTime = (new \DateTimeImmutable('now'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        foreach (['hash-a', 'hash-a', 'hash-b'] as $hash) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $requestTime,
+                'site_identifier' => 'main',
+                'page_id' => 8,
+                'language_uid' => 0,
+                'url_path' => '/news/example',
+                'visitor_hash' => $hash,
+                'referrer_type' => 'direct',
+                'device_type' => 'desktop',
+                'content_namespace' => null,
+                'content_identifier' => null,
+            ]);
+        }
+
+        $summaryRepository = new SummaryRepository();
+        $days = $summaryRepository->getDaysNeedingAggregation('main');
+
+        self::assertCount(1, $days);
+        $utcDay = $days[0];
+        self::assertSame(0, $utcDay % 86400, 'day returned by getDaysNeedingAggregation must be UTC-midnight aligned');
+
+        $summaryRepository->rebuildDay($utcDay, 'main');
+
+        $rows = $summaryRepository->getPageSummary(8, 1);
+        self::assertSame(3, (int)$rows[0]['pageviews']);
+        self::assertSame(2, (int)$rows[0]['unique_visitors']);
+    }
+
+    /**
+     * @test
+     */
+    public function getDaysNeedingAggregationReturnsDaysSortedAscending(): void
+    {
+        $now = (new \DateTimeImmutable('now'))->getTimestamp();
+        // Inserted deliberately out of chronological order: today, then 5 days
+        // ago, then 2 days ago.
+        $requestTimes = [$now, $now - 5 * 86400, $now - 2 * 86400];
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        foreach ($requestTimes as $requestTime) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $requestTime, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+                'url_path' => '/a', 'visitor_hash' => 'hash-' . $requestTime, 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            ]);
+        }
+
+        // Expected UTC-day buckets, computed with the same formula
+        // getDaysNeedingAggregation() uses, then sorted ascending - this must
+        // not assume the test environment's timezone is UTC (it may not be).
+        $expectedDays = array_map(
+            static function (int $requestTime): int {
+                return $requestTime - ($requestTime % 86400);
+            },
+            $requestTimes
+        );
+        sort($expectedDays);
+
+        $summaryRepository = new SummaryRepository();
+        $days = $summaryRepository->getDaysNeedingAggregation('main');
+
+        self::assertSame($expectedDays, $days);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayGroupsDeviceAndBrowserStatsByPage(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'browser' => 'chrome',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 200, 'site_identifier' => 'main', 'page_id' => 9, 'language_uid' => 0,
+            'url_path' => '/b', 'visitor_hash' => 'hash-b', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'browser' => 'firefox',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $deviceConnection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_device');
+        self::assertSame(2, $deviceConnection->count('*', 'tx_analytics_summary_device', ['day' => $day, 'site_identifier' => 'main']));
+
+        $browserConnection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_browser');
+        $page8Browser = $browserConnection->select(['browser'], 'tx_analytics_summary_browser', ['day' => $day, 'site_identifier' => 'main', 'page_id' => 8])->fetchOne();
+        $page9Browser = $browserConnection->select(['browser'], 'tx_analytics_summary_browser', ['day' => $day, 'site_identifier' => 'main', 'page_id' => 9])->fetchOne();
+
+        self::assertSame('chrome', $page8Browser);
+        self::assertSame('firefox', $page9Browser);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayPopulatesTransitionSummaryFromEvents(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        // hash-a: page 8 -> page 9 (one transition, then session end on page 9)
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 200, 'site_identifier' => 'main', 'page_id' => 9, 'language_uid' => 0,
+            'url_path' => '/b', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        // hash-b: only page 8 (session end directly on page 8)
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 150, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-b', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $nextPages = $summaryRepository->getNextPageHitsForPage(8, 1);
+
+        self::assertSame(1, $nextPages[9]);
+        self::assertSame(1, $nextPages[0]);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayExcludesBotEventsFromSummaryPage(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'is_bot' => 0,
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 150, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-bot', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'is_bot' => 1,
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $rows = $summaryRepository->getPageSummary(8, 1);
+        self::assertSame(1, (int)$rows[0]['pageviews']);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayPopulatesTrafficSummaryWithBotAndHumanHitsSeparately(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        foreach (['hash-a', 'hash-b'] as $hash) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+                'url_path' => '/a', 'visitor_hash' => $hash, 'referrer_type' => 'direct', 'device_type' => 'desktop',
+                'is_bot' => 0,
+            ]);
+        }
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 150, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-bot', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'is_bot' => 1,
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $breakdown = $summaryRepository->getTrafficTypeBreakdownForSites(['main'], 1);
+        self::assertSame(2, $breakdown['human']);
+        self::assertSame(1, $breakdown['bot']);
+    }
+
+    /**
+     * @test
+     */
+    public function purgeEventsOlderThanRemovesOldRows(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $old = (new \DateTimeImmutable('-60 days'))->getTimestamp();
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $old, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->purgeEventsOlderThan('main', 30);
+
+        self::assertSame(0, $connection->count('*', 'tx_analytics_event', []));
+    }
+
+    /**
+     * @test
+     */
+    public function executeRunsWithoutError(): void
+    {
+        // AbstractTask::__construct() resolves TYPO3\CMS\Scheduler\Scheduler via
+        // GeneralUtility::makeInstance(), which (a) requires a LoggerInterface
+        // constructor argument the container does not autowire for this
+        // non-public service in the functional test environment, and (b) would,
+        // if constructed normally, look up an "scheduler" extension configuration
+        // record that this minimal test instance never provisions. Pre-seed the
+        // singleton with a constructor-less instance so AbstractTask::__construct()
+        // can proceed; AggregationTask::execute() never touches $this->scheduler.
+        GeneralUtility::setSingletonInstance(
+            Scheduler::class,
+            (new \ReflectionClass(Scheduler::class))->newInstanceWithoutConstructor()
+        );
+
+        $task = new AggregationTask();
+
+        self::assertTrue($task->execute());
+    }
+
+    /**
+     * @test
+     */
+    public function purgeVisitorSeenOlderThanRemovesOnlyStaleRows(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_visitor_seen');
+        $oldDay = (intdiv((new \DateTimeImmutable('-60 days'))->getTimestamp(), 86400)) * 86400;
+        $recentDay = (intdiv((new \DateTimeImmutable('today'))->getTimestamp(), 86400)) * 86400;
+
+        $connection->insert('tx_analytics_visitor_seen', [
+            'site_identifier' => 'main', 'stable_visitor_hash' => 'stale-hash',
+            'first_seen_day' => $oldDay, 'last_seen_day' => $oldDay,
+        ]);
+        $connection->insert('tx_analytics_visitor_seen', [
+            'site_identifier' => 'main', 'stable_visitor_hash' => 'fresh-hash',
+            'first_seen_day' => $recentDay, 'last_seen_day' => $recentDay,
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->purgeVisitorSeenOlderThan('main', 30);
+
+        self::assertSame(0, $connection->count('*', 'tx_analytics_visitor_seen', ['stable_visitor_hash' => 'stale-hash']));
+        self::assertSame(1, $connection->count('*', 'tx_analytics_visitor_seen', ['stable_visitor_hash' => 'fresh-hash']));
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayGroupsLanguageStatsByPage(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 150, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 1,
+            'url_path' => '/a-en', 'visitor_hash' => 'hash-b', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 160, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 1,
+            'url_path' => '/a-en', 'visitor_hash' => 'hash-c', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $breakdown = $summaryRepository->getLanguageBreakdownForPage(8, 1);
+
+        self::assertSame(1, $breakdown[0]);
+        self::assertSame(2, $breakdown[1]);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayPopulatesBounceSummaryFromEvents(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        // hash-a: enters on page 8, moves to page 9 -> not a bounce
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 200, 'site_identifier' => 'main', 'page_id' => 9, 'language_uid' => 0,
+            'url_path' => '/b', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        // hash-b: enters on page 8, only reloads page 8 -> bounce
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 150, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-b', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 160, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-b', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $stats = $summaryRepository->getBounceStatsForPage(8, 1);
+
+        self::assertSame(2, $stats['sessions']);
+        self::assertSame(1, $stats['bounces']);
+        self::assertSame(50.0, $stats['rate']);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayCountsFirstTimeVisitorsAsNew(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'stable_visitor_hash' => 'stable-a',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $breakdown = $summaryRepository->getVisitorTypeBreakdownForPage(8, 1);
+        self::assertSame(1, $breakdown['new']);
+        self::assertSame(0, $breakdown['returning']);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayCountsTheSameVisitorOnALaterDayAsReturning(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = $today - 86400;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $yesterday + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a-day1', 'stable_visitor_hash' => 'stable-a',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $today + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a-day2', 'stable_visitor_hash' => 'stable-a',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($yesterday, 'main');
+        $summaryRepository->rebuildDay($today, 'main');
+
+        $breakdown = $summaryRepository->getVisitorTypeBreakdownForPage(8, 2);
+        self::assertSame(1, $breakdown['new']);
+        self::assertSame(1, $breakdown['returning']);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDayVisitorTypeAggregationIsIdempotentForTheSameDay(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-a', 'stable_visitor_hash' => 'stable-a',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $breakdown = $summaryRepository->getVisitorTypeBreakdownForPage(8, 1);
+        self::assertSame(1, $breakdown['new']);
+        self::assertSame(0, $breakdown['returning']);
+    }
+
+    /**
+     * @test
+     */
+    public function rebuildDaySkipsEventsWithEmptyStableVisitorHash(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        // Legacy-style events tracked before stable_visitor_hash existed:
+        // 'stable_visitor_hash' is omitted entirely, same as this file's
+        // pre-Task-4-style fixtures, so the column falls back to its schema
+        // default of ''. Two such rows on the same page must NOT collapse
+        // into one phantom "visitor" with hash ''.
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-legacy-1',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 150, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-legacy-2',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+        // A normal event with a real stable_visitor_hash on the same page,
+        // to prove the fix is scoped to the empty-hash case only and does not
+        // regress normal counting.
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $day + 200, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/a', 'visitor_hash' => 'hash-real', 'stable_visitor_hash' => 'stable-real',
+            'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ]);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        $breakdown = $summaryRepository->getVisitorTypeBreakdownForPage(8, 1);
+        self::assertSame(1, $breakdown['new'], 'only the real stable_visitor_hash should be counted, not the empty-hash rows');
+        self::assertSame(0, $breakdown['returning']);
+    }
+}

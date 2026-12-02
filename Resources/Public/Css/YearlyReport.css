@@ -1,0 +1,61 @@
+.analytics-yearly-report-year-nav {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.analytics-yearly-report-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.analytics-tile {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 20px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    min-width: 140px;
+}
+
+.analytics-tile strong {
+    font-size: 28px;
+}
+
+.analytics-tile span {
+    color: #666;
+}
+
+@media print {
+    /*
+     * #typo3-pagetree and the scaffold content-navigation sidebar live in TYPO3's outer
+     * backend document, not in this module's iframe - this stylesheet is injected into
+     * the iframe only (via PageRenderer/addCssFile on the module's own PageRenderer
+     * instance), so they can never be reached from here and are intentionally not
+     * targeted. .module-docheader IS inside this iframe (Module.html renders it as a
+     * sibling of .module-body, both inside the same top-level .module wrapper).
+     */
+    .module-docheader {
+        display: none;
+    }
+
+    .analytics-yearly-report section {
+        page-break-inside: avoid;
+    }
+
+    .analytics-yearly-report-tiles {
+        max-width: 100%;
+    }
+
+    .analytics-tile {
+        page-break-inside: avoid;
+    }
+
+    .analytics-yearly-report-chart canvas {
+        height: 200px !important;
+        width: 100% !important;
+    }
+}

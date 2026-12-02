@@ -1,0 +1,151 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  Datamints\Analytics\:
+    resource: '../Classes/*'
+
+  Datamints\Analytics\Controller\AnalyticsModuleController:
+    public: true
+
+  Datamints\Analytics\Hook\PageModuleAnalyticsHeaderHook:
+    public: true
+
+  Datamints\Analytics\Command\GenerateFakeDataCommand:
+    tags:
+      - name: 'console.command'
+        command: 'analytics:generate-fake-data'
+        description: 'Generates fake analytics events for local testing and aggregates them.'
+        schedulable: false
+
+  Datamints\Analytics\ContentContext\NewsContentContextResolver:
+    tags:
+      - name: datamints.analytics.content_context_resolver
+        priority: 10
+
+  Datamints\Analytics\ContentContext\GenericTcaLabelContentContextResolver:
+    tags:
+      - name: datamints.analytics.content_context_resolver
+        priority: -100
+
+  Datamints\Analytics\ContentContext\ContentContextResolverRegistry:
+    public: true
+    arguments:
+      $resolvers: !tagged_iterator datamints.analytics.content_context_resolver
+
+  Datamints\Analytics\Service\VisitorHashService:
+    factory: ['Datamints\Analytics\Configuration\VisitorHashServiceFactory', 'create']
+
+  Datamints\Analytics\Service\BotDetectionService:
+    factory: ['Datamints\Analytics\Configuration\BotDetectionServiceFactory', 'create']
+
+  Datamints\Analytics\Dashboard\PageviewsTodayWidget:
+    class: 'TYPO3\CMS\Dashboard\Widgets\NumberWithIconWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\PageviewsTodayDataProvider'
+      $view: '@dashboard.views.widget'
+      $options:
+        title: 'Pageviews heute'
+        subtitle: 'Ueber alle zugaenglichen Sites'
+        icon: 'content-widget-number'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsPageviewsToday'
+        groupNames: 'analytics'
+        title: 'Pageviews heute'
+        description: 'Anzahl der Seitenaufrufe des heutigen Tages ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-number'
+        height: 'small'
+        width: 'small'
+
+  Datamints\Analytics\Dashboard\UniqueVisitorsWeekWidget:
+    class: 'TYPO3\CMS\Dashboard\Widgets\NumberWithIconWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\UniqueVisitorsWeekDataProvider'
+      $view: '@dashboard.views.widget'
+      $options:
+        title: 'Unique Visitors (7 Tage)'
+        subtitle: 'Ueber alle zugaenglichen Sites'
+        icon: 'content-widget-number'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsUniqueVisitorsWeek'
+        groupNames: 'analytics'
+        title: 'Unique Visitors (7 Tage)'
+        description: 'Anzahl eindeutiger Besucher der letzten 7 Tage ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-number'
+        height: 'small'
+        width: 'small'
+
+  Datamints\Analytics\Dashboard\PageviewsChartWidget:
+    class: 'TYPO3\CMS\Dashboard\Widgets\BarChartWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\PageviewsChartDataProvider'
+      $view: '@dashboard.views.widget'
+      $options: []
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsPageviewsChart'
+        groupNames: 'analytics'
+        title: 'Pageviews (30 Tage)'
+        description: 'Verlauf der Seitenaufrufe der letzten 30 Tage.'
+        iconIdentifier: 'content-widget-chart-bar'
+        height: 'medium'
+        width: 'medium'
+
+  Datamints\Analytics\Dashboard\TopPagesWidget:
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\TopPagesDataProvider'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsTopPages'
+        groupNames: 'analytics'
+        title: 'Top-Seiten (7 Tage)'
+        description: 'Die meistaufgerufenen Seiten der letzten 7 Tage ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-chart-bar'
+        height: 'medium'
+        width: 'medium'
+
+  Datamints\Analytics\Dashboard\SearchLandingPagesWidget:
+    class: 'Datamints\Analytics\Dashboard\TopPagesWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\SearchLandingPagesDataProvider'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsSearchLandingPages'
+        groupNames: 'analytics'
+        title: 'Top organische Landingpages (30 Tage)'
+        description: 'Seiten mit den meisten Aufrufen ueber Suchmaschinen-Referrer, ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-chart-bar'
+        height: 'medium'
+        width: 'medium'
+
+  Datamints\Analytics\Dashboard\DeviceBreakdownWidget:
+    class: 'TYPO3\CMS\Dashboard\Widgets\DoughnutChartWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\DeviceBreakdownChartDataProvider'
+      $view: '@dashboard.views.widget'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsDeviceBreakdown'
+        groupNames: 'analytics'
+        title: 'Geraete-Verteilung'
+        description: 'Desktop/Mobile/Tablet-Verteilung der letzten 30 Tage ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-chart-pie'
+        height: 'medium'
+
+  Datamints\Analytics\Dashboard\BrowserBreakdownWidget:
+    class: 'TYPO3\CMS\Dashboard\Widgets\DoughnutChartWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\BrowserBreakdownChartDataProvider'
+      $view: '@dashboard.views.widget'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsBrowserBreakdown'
+        groupNames: 'analytics'
+        title: 'Browser-Verteilung'
+        description: 'Browser-Verteilung der letzten 30 Tage ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-chart-pie'
+        height: 'medium'

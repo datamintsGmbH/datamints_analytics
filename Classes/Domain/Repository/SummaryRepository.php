@@ -1,0 +1,1083 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Datamints\Analytics\Domain\Repository;
+
+use Datamints\Analytics\Service\PageTransitionAggregator;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+
+class SummaryRepository
+{
+    /**
+     * @var PageTransitionAggregator
+     */
+    private $pageTransitionAggregator;
+
+    public function __construct(?PageTransitionAggregator $pageTransitionAggregator = null)
+    {
+        $this->pageTransitionAggregator = $pageTransitionAggregator ?? new PageTransitionAggregator();
+    }
+
+    public function getPageSummary(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        return $queryBuilder
+            ->selectLiteral(
+                'content_namespace',
+                'content_identifier',
+                'SUM(pageviews) AS pageviews',
+                'SUM(unique_visitors) AS unique_visitors'
+            )
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('content_namespace', 'content_identifier')
+            ->executeQuery()
+            ->fetchAllAssociative();
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     */
+    public function getTotalPageviewsForSites(array $siteIdentifiers, int $sinceDaysAgo): int
+    {
+        return $this->sumSiteSummaryColumnForSites('pageviews', $siteIdentifiers, $sinceDaysAgo);
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     */
+    public function getTotalUniqueVisitorsForSites(array $siteIdentifiers, int $sinceDaysAgo): int
+    {
+        return $this->sumSiteSummaryColumnForSites('unique_visitors', $siteIdentifiers, $sinceDaysAgo);
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<string,int>
+     */
+    public function getDailyPageviewsSeriesForSites(array $siteIdentifiers, int $days): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_site');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('day', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_site')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('day')
+            ->orderBy('day', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $series = [];
+        foreach ($rows as $row) {
+            $series[(new \DateTimeImmutable('@' . $row['day']))->format('Y-m-d')] = (int)$row['pageviews'];
+        }
+
+        return $series;
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<string,int>
+     */
+    public function getDeviceBreakdownForSites(array $siteIdentifiers, int $days): array
+    {
+        return $this->getDimensionBreakdownForSites('tx_analytics_summary_device', 'device_type', $siteIdentifiers, $days);
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<string,int>
+     */
+    public function getBrowserBreakdownForSites(array $siteIdentifiers, int $days): array
+    {
+        return $this->getDimensionBreakdownForSites('tx_analytics_summary_browser', 'browser', $siteIdentifiers, $days);
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<int, array{page_id: int, pageviews: int}>
+     */
+    public function getTopPagesForSites(array $siteIdentifiers, int $days, int $limit): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('page_id')
+            ->orderBy('pageviews', 'DESC')
+            ->setMaxResults($limit)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static function (array $row): array {
+                return ['page_id' => (int)$row['page_id'], 'pageviews' => (int)$row['pageviews']];
+            },
+            $rows
+        );
+    }
+
+    /**
+     * Pageviews arrived at via a search-engine referrer (approximates
+     * "organic landing pages" - without real sessions, every pageview with a
+     * search referrer counts, not just the first one of a visit).
+     *
+     * @param string[] $siteIdentifiers
+     * @return array<int,int> page_id => hits
+     */
+    public function getSearchLandingPageviewsForSites(array $siteIdentifiers, int $days): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_referrer');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('page_id', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_referrer')
+            ->where(
+                $queryBuilder->expr()->eq('referrer_type', $queryBuilder->createNamedParameter('search')),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('page_id')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['page_id']] = (int)$row['hits'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array{human: int, bot: int}
+     */
+    public function getTrafficTypeBreakdownForSites(array $siteIdentifiers, int $days): array
+    {
+        $breakdown = ['human' => 0, 'bot' => 0];
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_traffic');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('is_bot', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_traffic')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('is_bot')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        foreach ($rows as $row) {
+            $breakdown[(int)$row['is_bot'] === 1 ? 'bot' : 'human'] = (int)$row['hits'];
+        }
+
+        return $breakdown;
+    }
+
+    /**
+     * @return array{human: int, bot: int}
+     */
+    public function getTrafficTypeBreakdownForPage(int $pageId, int $days): array
+    {
+        $breakdown = ['human' => 0, 'bot' => 0];
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_traffic');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('is_bot', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_traffic')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('is_bot')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        foreach ($rows as $row) {
+            $breakdown[(int)$row['is_bot'] === 1 ? 'bot' : 'human'] = (int)$row['hits'];
+        }
+
+        return $breakdown;
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    public function getDeviceBreakdownForPage(int $pageId, int $days): array
+    {
+        return $this->getDimensionBreakdownForPage('tx_analytics_summary_device', 'device_type', $pageId, $days);
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    public function getBrowserBreakdownForPage(int $pageId, int $days): array
+    {
+        return $this->getDimensionBreakdownForPage('tx_analytics_summary_browser', 'browser', $pageId, $days);
+    }
+
+    /**
+     * @return array<int,int> language_uid => hits
+     */
+    public function getLanguageBreakdownForPage(int $pageId, int $days): array
+    {
+        return $this->getDimensionBreakdownForPage('tx_analytics_summary_language', 'language_uid', $pageId, $days);
+    }
+
+    /**
+     * @return array{sessions: int, bounces: int, rate: float} rate is a percentage (0-100), rounded to one decimal
+     */
+    public function getBounceStatsForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_bounce');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $row = $queryBuilder
+            ->selectLiteral('SUM(sessions) AS sessions', 'SUM(bounces) AS bounces')
+            ->from('tx_analytics_summary_bounce')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAssociative();
+
+        $sessions = (int)($row['sessions'] ?? 0);
+        $bounces = (int)($row['bounces'] ?? 0);
+
+        return [
+            'sessions' => $sessions,
+            'bounces' => $bounces,
+            'rate' => $sessions > 0 ? round($bounces / $sessions * 100, 1) : 0.0,
+        ];
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    public function getReferrerTypeBreakdownForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_referrer');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('referrer_type', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_referrer')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('referrer_type')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $breakdown = [];
+        foreach ($rows as $row) {
+            $breakdown[$row['referrer_type']] = (int)$row['hits'];
+        }
+
+        return $breakdown;
+    }
+
+    /**
+     * @return array{new: int, returning: int}
+     */
+    public function getVisitorTypeBreakdownForPage(int $pageId, int $days): array
+    {
+        $breakdown = ['new' => 0, 'returning' => 0];
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_visitor_type');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('visitor_type', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_visitor_type')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('visitor_type')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        foreach ($rows as $row) {
+            $breakdown[$row['visitor_type']] = (int)$row['hits'];
+        }
+
+        return $breakdown;
+    }
+
+    /**
+     * @return array<int, array{referrer_host: string, hits: int}>
+     */
+    public function getTopReferrerHostsForPage(int $pageId, int $days, int $limit = 5): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_referrer');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('referrer_host', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_referrer')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->isNotNull('referrer_host')
+            )
+            ->groupBy('referrer_host')
+            ->orderBy('hits', 'DESC')
+            ->setMaxResults($limit)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static function (array $row): array {
+                return ['referrer_host' => (string)$row['referrer_host'], 'hits' => (int)$row['hits']];
+            },
+            $rows
+        );
+    }
+
+    /**
+     * @return array<int,int> to_page_id (0 = Sitzung endet hier) => hits
+     */
+    public function getNextPageHitsForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_transition');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('to_page_id', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_transition')
+            ->where(
+                $queryBuilder->expr()->eq('from_page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('to_page_id')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['to_page_id']] = (int)$row['hits'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    public function getDailyPageviewsSeriesForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('day', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy('day')
+            ->orderBy('day', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $series = [];
+        foreach ($rows as $row) {
+            $series[(new \DateTimeImmutable('@' . $row['day']))->format('Y-m-d')] = (int)$row['pageviews'];
+        }
+
+        return $series;
+    }
+
+    /**
+     * @param int[] $pageIds
+     * @return array<int,int> page_id => pageviews, only for page IDs that actually have data
+     */
+    public function getPageviewsForPageIds(array $pageIds, int $days): array
+    {
+        if ($pageIds === []) {
+            return [];
+        }
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('page_id', $queryBuilder->createNamedParameter($pageIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY))
+            )
+            ->groupBy('page_id')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['page_id']] = (int)$row['pageviews'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<string,int> 'Y-m-d' => pageviews
+     */
+    public function getDailyPageviewsSeriesForRange(array $siteIdentifiers, int $fromDay, int $toDay): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_site');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('day', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_site')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('day')
+            ->orderBy('day', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $series = [];
+        foreach ($rows as $row) {
+            $series[(new \DateTimeImmutable('@' . $row['day']))->format('Y-m-d')] = (int)$row['pageviews'];
+        }
+
+        return $series;
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<int, array{page_id: int, pageviews: int}>
+     */
+    public function getTopPagesForRange(array $siteIdentifiers, int $fromDay, int $toDay, int $limit): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('page_id')
+            ->orderBy('pageviews', 'DESC')
+            ->setMaxResults($limit)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static function (array $row): array {
+                return ['page_id' => (int)$row['page_id'], 'pageviews' => (int)$row['pageviews']];
+            },
+            $rows
+        );
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<int,int> page_id => pageviews
+     */
+    public function getPageviewsByPageForRange(array $siteIdentifiers, int $fromDay, int $toDay): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy('page_id')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int)$row['page_id']] = (int)$row['pageviews'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     */
+    public function getTotalUniqueVisitorsForRange(array $siteIdentifiers, int $fromDay, int $toDay): int
+    {
+        if ($siteIdentifiers === []) {
+            return 0;
+        }
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_site');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $value = $queryBuilder
+            ->selectLiteral('SUM(unique_visitors) AS total')
+            ->from('tx_analytics_summary_site')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->executeQuery()
+            ->fetchOne();
+
+        return (int)($value ?? 0);
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     */
+    public function getEarliestAggregatedDay(array $siteIdentifiers): ?int
+    {
+        if ($siteIdentifiers === []) {
+            return null;
+        }
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_site');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $value = $queryBuilder
+            ->selectLiteral('MIN(day) AS earliest')
+            ->from('tx_analytics_summary_site')
+            ->where(
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->executeQuery()
+            ->fetchOne();
+
+        return $value !== null ? (int)$value : null;
+    }
+
+    /**
+     * @param string[] $siteIdentifiers
+     * @return array<string,int>
+     */
+    private function getDimensionBreakdownForSites(string $table, string $column, array $siteIdentifiers, int $days): array
+    {
+        if ($siteIdentifiers === []) {
+            return [];
+        }
+
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable($table);
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral($column, 'SUM(hits) AS hits')
+            ->from($table)
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->groupBy($column)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $breakdown = [];
+        foreach ($rows as $row) {
+            $breakdown[$row[$column]] = (int)$row['hits'];
+        }
+
+        return $breakdown;
+    }
+
+    /**
+     * @return array<string,int>
+     */
+    private function getDimensionBreakdownForPage(string $table, string $column, int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable($table);
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral($column, 'SUM(hits) AS hits')
+            ->from($table)
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+            )
+            ->groupBy($column)
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $breakdown = [];
+        foreach ($rows as $row) {
+            $breakdown[$row[$column]] = (int)$row['hits'];
+        }
+
+        return $breakdown;
+    }
+
+    private function sumSiteSummaryColumnForSites(string $column, array $siteIdentifiers, int $sinceDaysAgo): int
+    {
+        if ($siteIdentifiers === []) {
+            return 0;
+        }
+
+        $since = $this->daysAgoTimestamp($sinceDaysAgo);
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_site');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $value = $queryBuilder
+            ->selectLiteral('SUM(' . $column . ') AS total')
+            ->from('tx_analytics_summary_site')
+            ->where(
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+            )
+            ->executeQuery()
+            ->fetchOne();
+
+        return (int)($value ?? 0);
+    }
+
+    private function daysAgoTimestamp(int $days): int
+    {
+        return (intdiv(time(), 86400) - $days) * 86400;
+    }
+
+    public function getDaysNeedingAggregation(string $siteIdentifier): array
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+
+        // ORDER BY day ASC is load-bearing, not cosmetic: rebuildVisitorTypeStatsForDay()
+        // (via determineVisitorTypesAndRecordSeen()) requires days to be aggregated
+        // in ascending chronological order to correctly classify 'new' vs
+        // 'returning' visitors. See that method's docblock for why.
+        $rows = $connection->executeQuery(
+            'SELECT DISTINCT (request_time - (request_time % 86400)) AS day FROM tx_analytics_event WHERE site_identifier = :site ORDER BY day ASC',
+            ['site' => $siteIdentifier]
+        )->fetchFirstColumn();
+
+        return array_map('intval', $rows);
+    }
+
+    public function rebuildDay(int $day, string $siteIdentifier): void
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $dayStart = $day;
+        $dayEnd = $day + 86399;
+        $params = ['day' => $day, 'site' => $siteIdentifier, 'start' => $dayStart, 'end' => $dayEnd];
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_page WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_page
+                (day, site_identifier, page_id, language_uid, content_namespace, content_identifier, pageviews, unique_visitors)
+             SELECT :day, :site, page_id, language_uid, content_namespace, content_identifier,
+                COUNT(*), COUNT(DISTINCT visitor_hash)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
+             GROUP BY page_id, language_uid, content_namespace, content_identifier',
+            $params
+        );
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_referrer WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_referrer (day, site_identifier, page_id, referrer_type, referrer_host, hits)
+             SELECT :day, :site, page_id, referrer_type, referrer_host, COUNT(*)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
+             GROUP BY page_id, referrer_type, referrer_host',
+            $params
+        );
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_device WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_device (day, site_identifier, page_id, device_type, hits)
+             SELECT :day, :site, page_id, device_type, COUNT(*)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
+             GROUP BY page_id, device_type',
+            $params
+        );
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_browser WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_browser (day, site_identifier, page_id, browser, hits)
+             SELECT :day, :site, page_id, browser, COUNT(*)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
+             GROUP BY page_id, browser',
+            $params
+        );
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_language WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_language (day, site_identifier, page_id, language_uid, hits)
+             SELECT :day, :site, page_id, language_uid, COUNT(*)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
+             GROUP BY page_id, language_uid',
+            $params
+        );
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_site WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_site (day, site_identifier, pageviews, unique_visitors)
+             SELECT :day, site_identifier, COUNT(*), COUNT(DISTINCT visitor_hash)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
+             GROUP BY site_identifier',
+            $params
+        );
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_traffic WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_traffic (day, site_identifier, page_id, is_bot, hits)
+             SELECT :day, :site, page_id, is_bot, COUNT(*)
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end
+             GROUP BY page_id, is_bot',
+            $params
+        );
+
+        $events = $this->fetchNonBotEventsForDay($siteIdentifier, $dayStart, $dayEnd);
+        $this->rebuildTransitionsForDay($day, $siteIdentifier, $events);
+        $this->rebuildBounceStatsForDay($day, $siteIdentifier, $events);
+        $this->rebuildVisitorTypeStatsForDay($day, $siteIdentifier, $dayStart, $dayEnd);
+    }
+
+    /**
+     * Not expressible as a single SQL statement like the aggregations above:
+     * turning per-visitor events into "from this page, visitors next went to
+     * that page" pairs needs the events ordered per visitor, which would
+     * require a SQL window function (LAG()) - not available on MySQL 5.7,
+     * which some shared hosting setups may still be running. Done in PHP
+     * instead via PageTransitionAggregator.
+     *
+     * @return array<int, array{visitor_hash: string, page_id: int, request_time: int}>
+     */
+    private function fetchNonBotEventsForDay(string $siteIdentifier, int $dayStart, int $dayEnd): array
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $queryBuilder = $connection->createQueryBuilder();
+
+        $events = $queryBuilder
+            ->selectLiteral('visitor_hash', 'page_id', 'request_time')
+            ->from('tx_analytics_event')
+            ->where(
+                $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
+                $queryBuilder->expr()->gte('request_time', $queryBuilder->createNamedParameter($dayStart, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->lte('request_time', $queryBuilder->createNamedParameter($dayEnd, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->eq('is_bot', $queryBuilder->createNamedParameter(0, \PDO::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static function (array $row): array {
+                return [
+                    'visitor_hash' => (string)$row['visitor_hash'],
+                    'page_id' => (int)$row['page_id'],
+                    'request_time' => (int)$row['request_time'],
+                ];
+            },
+            $events
+        );
+    }
+
+    /**
+     * @param array<int, array{visitor_hash: string, page_id: int, request_time: int}> $events
+     */
+    private function rebuildTransitionsForDay(int $day, string $siteIdentifier, array $events): void
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $transitions = $this->pageTransitionAggregator->buildTransitions($events);
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_transition WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+
+        foreach ($transitions as $transition) {
+            $connection->insert('tx_analytics_summary_transition', [
+                'day' => $day,
+                'site_identifier' => $siteIdentifier,
+                'from_page_id' => $transition['from_page_id'],
+                'to_page_id' => $transition['to_page_id'],
+                'hits' => $transition['hits'],
+            ]);
+        }
+    }
+
+    /**
+     * @param array<int, array{visitor_hash: string, page_id: int, request_time: int}> $events
+     */
+    private function rebuildBounceStatsForDay(int $day, string $siteIdentifier, array $events): void
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $entryPageStats = $this->pageTransitionAggregator->buildEntryPageStats($events);
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_bounce WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+
+        foreach ($entryPageStats as $pageId => $stats) {
+            $connection->insert('tx_analytics_summary_bounce', [
+                'day' => $day,
+                'site_identifier' => $siteIdentifier,
+                'page_id' => $pageId,
+                'sessions' => $stats['sessions'],
+                'bounces' => $stats['bounces'],
+            ]);
+        }
+    }
+
+    private function rebuildVisitorTypeStatsForDay(int $day, string $siteIdentifier, int $dayStart, int $dayEnd): void
+    {
+        $eventConnection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $queryBuilder = $eventConnection->createQueryBuilder();
+
+        $pageVisitorRows = $queryBuilder
+            ->selectLiteral('DISTINCT page_id, stable_visitor_hash')
+            ->from('tx_analytics_event')
+            ->where(
+                $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
+                $queryBuilder->expr()->gte('request_time', $queryBuilder->createNamedParameter($dayStart, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->lte('request_time', $queryBuilder->createNamedParameter($dayEnd, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->eq('is_bot', $queryBuilder->createNamedParameter(0, \PDO::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        // Events tracked before the stable_visitor_hash column existed (or any
+        // future row where hashing somehow failed) default to '' for this
+        // column. Without this guard, all such rows across a page would
+        // collapse into one phantom "visitor" with hash '' that gets
+        // classified 'new' on its first day and 'returning' on every
+        // subsequent day it appears - a fake returning visitor made of
+        // unrelated legacy/failed rows. Skip them entirely instead: they must
+        // not be counted as a visitor at all.
+        $pageVisitorRows = array_values(array_filter(
+            $pageVisitorRows,
+            static function (array $row): bool {
+                return $row['stable_visitor_hash'] !== '';
+            }
+        ));
+
+        $stableHashes = array_values(array_unique(array_column($pageVisitorRows, 'stable_visitor_hash')));
+        $visitorTypeByHash = $this->determineVisitorTypesAndRecordSeen($siteIdentifier, $day, $stableHashes);
+
+        $hitsByPageAndType = [];
+        foreach ($pageVisitorRows as $row) {
+            $pageId = (int)$row['page_id'];
+            $type = $visitorTypeByHash[$row['stable_visitor_hash']];
+            $hitsByPageAndType[$pageId][$type] = ($hitsByPageAndType[$pageId][$type] ?? 0) + 1;
+        }
+
+        // Unlike every sibling summary table, tx_analytics_visitor_seen (touched
+        // a few lines below via determineVisitorTypesAndRecordSeen()) is
+        // deliberately NEVER deleted/rebuilt per-day here. It's the one
+        // persistent, cumulative table in this aggregation pipeline - that's
+        // what makes cross-day returning-visitor detection possible at all.
+        $summaryConnection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_visitor_type');
+        $summaryConnection->executeStatement(
+            'DELETE FROM tx_analytics_summary_visitor_type WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+
+        foreach ($hitsByPageAndType as $pageId => $hitsByType) {
+            foreach ($hitsByType as $type => $hits) {
+                $summaryConnection->insert('tx_analytics_summary_visitor_type', [
+                    'day' => $day,
+                    'site_identifier' => $siteIdentifier,
+                    'page_id' => $pageId,
+                    'visitor_type' => $type,
+                    'hits' => $hits,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Determines "new" vs "returning" per stable_visitor_hash and records each
+     * hash's first/last-seen day in tx_analytics_visitor_seen. Uses LEAST/GREATEST
+     * on upsert (not a plain overwrite), so re-running this for the SAME day is
+     * always idempotent: first/last_seen_day bookkeeping converges to the same
+     * values no matter how many times that one day is re-aggregated.
+     *
+     * That idempotency guarantee does NOT extend to the order days are
+     * aggregated in across a full backfill/re-run: days MUST be processed in
+     * ascending chronological order. If day N is classified before its
+     * chronological predecessor day N-1 has ever been aggregated, day N's
+     * visitor is wrongly classified 'new' (its earlier appearance on day N-1
+     * isn't in tx_analytics_visitor_seen yet) - and that wrong classification
+     * is written into tx_analytics_summary_visitor_type and never revisited,
+     * since nothing currently re-runs a single day in isolation on this basis.
+     * Only a later re-run of day N itself would fix it. Callers must therefore
+     * preserve ascending order (see getDaysNeedingAggregation()).
+     *
+     * @param string[] $stableHashes
+     * @return array<string,string> stable_visitor_hash => 'new'|'returning'
+     */
+    private function determineVisitorTypesAndRecordSeen(string $siteIdentifier, int $day, array $stableHashes): array
+    {
+        if ($stableHashes === []) {
+            return [];
+        }
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_visitor_seen');
+        $queryBuilder = $connection->createQueryBuilder();
+        $existingRows = $queryBuilder
+            ->select('stable_visitor_hash', 'first_seen_day')
+            ->from('tx_analytics_visitor_seen')
+            ->where(
+                $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
+                $queryBuilder->expr()->in(
+                    'stable_visitor_hash',
+                    $queryBuilder->createNamedParameter($stableHashes, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY)
+                )
+            )
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $firstSeenByHash = [];
+        foreach ($existingRows as $row) {
+            $firstSeenByHash[$row['stable_visitor_hash']] = (int)$row['first_seen_day'];
+        }
+
+        $visitorTypeByHash = [];
+        foreach ($stableHashes as $hash) {
+            $visitorTypeByHash[$hash] = (isset($firstSeenByHash[$hash]) && $firstSeenByHash[$hash] < $day)
+                ? 'returning'
+                : 'new';
+
+            $connection->executeStatement(
+                'INSERT INTO tx_analytics_visitor_seen (site_identifier, stable_visitor_hash, first_seen_day, last_seen_day)
+                 VALUES (:site, :hash, :day1, :day2)
+                 ON DUPLICATE KEY UPDATE
+                    first_seen_day = LEAST(first_seen_day, :day3),
+                    last_seen_day = GREATEST(last_seen_day, :day4)',
+                ['site' => $siteIdentifier, 'hash' => $hash, 'day1' => $day, 'day2' => $day, 'day3' => $day, 'day4' => $day]
+            );
+        }
+
+        return $visitorTypeByHash;
+    }
+
+    public function purgeEventsOlderThan(string $siteIdentifier, int $retentionDays): void
+    {
+        $threshold = (intdiv(time(), 86400) - $retentionDays) * 86400;
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_event WHERE site_identifier = :site AND request_time < :threshold',
+            ['site' => $siteIdentifier, 'threshold' => $threshold]
+        );
+    }
+
+    public function purgeVisitorSeenOlderThan(string $siteIdentifier, int $retentionDays): void
+    {
+        $threshold = (intdiv(time(), 86400) - $retentionDays) * 86400;
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_visitor_seen');
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_visitor_seen WHERE site_identifier = :site AND last_seen_day < :threshold',
+            ['site' => $siteIdentifier, 'threshold' => $threshold]
+        );
+    }
+}

@@ -1,0 +1,2 @@
+# cat=basic; type=int+; label=Retention (Tage): Wie lange rohe Event-Daten aufbewahrt werden, bevor sie durch die taegliche Aggregation geloescht werden.
+retentionDays = 30

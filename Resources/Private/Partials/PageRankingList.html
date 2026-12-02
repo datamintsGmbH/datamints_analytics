@@ -1,0 +1,24 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:if condition="{pages}">
+    <f:then>
+        <ol class="datamints-analytics-toppages">
+            <f:for each="{pages}" as="page" iteration="i">
+                <li class="toppages-item">
+                    <span class="toppages-rank">{i.cycle}</span>
+                    <span class="toppages-info">
+                        <span class="toppages-title">{page.title}</span>
+                        <span class="toppages-slug">{page.slug}</span>
+                        <span class="toppages-bar-track">
+                            <span class="toppages-bar" style="width: {page.sharePercent}%;"></span>
+                        </span>
+                    </span>
+                    <span class="toppages-views">{page.pageviews}</span>
+                </li>
+            </f:for>
+        </ol>
+    </f:then>
+    <f:else>
+        <p>{emptyText}</p>
+    </f:else>
+</f:if>
+</html>

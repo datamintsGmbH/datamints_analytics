@@ -1,0 +1,56 @@
+{
+    "name": "datamints/analytics",
+    "type": "typo3-cms-extension",
+    "description": "Cookielose Request-Analytics fuer TYPO3: Middleware-basiertes Tracking, Aggregation, Backend-Modul und Dashboard-Widgets.",
+    "license": "GPL-2.0-or-later",
+    "authors": [
+        {
+            "name": "Klaus Seher",
+            "email": "k.seher@datamints.com",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "typo3/cms-core": "^11.5",
+        "typo3/cms-dashboard": "^11.5",
+        "typo3/cms-scheduler": "^11.5"
+    },
+    "require-dev": {
+        "typo3/testing-framework": "^6.9.0",
+        "georgringer/news": "^9.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Datamints\\Analytics\\": "Classes"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Datamints\\Analytics\\Tests\\": "Tests"
+        }
+    },
+    "config": {
+        "vendor-dir": ".Build/vendor",
+        "bin-dir": ".Build/bin",
+        "policy": {
+            "advisories": {
+                "block": false
+            }
+        },
+        "allow-plugins": {
+            "typo3/class-alias-loader": true,
+            "typo3/cms-composer-installers": true
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "TYPO3\\TestingFramework\\Composer\\ExtensionTestEnvironment::prepare"
+        ]
+    },
+    "extra": {
+        "typo3/cms": {
+            "web-dir": ".Build/public",
+            "extension-key": "datamints_analytics"
+        }
+    }
+}

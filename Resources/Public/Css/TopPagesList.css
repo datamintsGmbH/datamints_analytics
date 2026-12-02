@@ -1,0 +1,69 @@
+.datamints-analytics-toppages {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.toppages-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.toppages-item:last-child {
+    border-bottom: none;
+}
+
+.toppages-rank {
+    flex: 0 0 22px;
+    text-align: center;
+    font-weight: bold;
+    color: #6a5acd;
+}
+
+.toppages-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.toppages-title {
+    font-weight: bold;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.toppages-slug {
+    font-size: 11px;
+    color: #888;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.toppages-bar-track {
+    display: block;
+    height: 4px;
+    margin-top: 4px;
+    background-color: rgba(106, 90, 205, 0.15);
+    border-radius: 2px;
+}
+
+.toppages-bar {
+    display: block;
+    height: 100%;
+    background-color: #6a5acd;
+    border-radius: 2px;
+}
+
+.toppages-views {
+    flex: 0 0 auto;
+    font-weight: bold;
+    padding: 2px 8px;
+    background-color: rgba(106, 90, 205, 0.12);
+    border-radius: 10px;
+}

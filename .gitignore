@@ -1,0 +1,4 @@
+/.Build/
+/var/
+/composer.lock
+.phpunit.result.cache

@@ -1,0 +1,354 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Datamints\Analytics\Controller;
+
+use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
+use Datamints\Analytics\Domain\Repository\PageRepository;
+use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use Datamints\Analytics\Service\AccessibleSiteResolver;
+use Datamints\Analytics\Service\PageRankingBuilder;
+use Datamints\Analytics\Service\PeakDetector;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\Template\ModuleTemplate;
+use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
+use TYPO3\CMS\Core\Http\HtmlResponse;
+use TYPO3\CMS\Core\Page\PageRenderer;
+use TYPO3\CMS\Core\Site\SiteFinder;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Fluid\View\StandaloneView;
+
+class AnalyticsModuleController
+{
+    /**
+     * @var ModuleTemplateFactory
+     */
+    private $moduleTemplateFactory;
+
+    /**
+     * @var SummaryRepository
+     */
+    private $summaryRepository;
+
+    /**
+     * @var ContentContextResolverRegistry
+     */
+    private $contentContextResolverRegistry;
+
+    /**
+     * @var PageRenderer
+     */
+    private $pageRenderer;
+
+    /**
+     * @var PageRepository
+     */
+    private $pageRepository;
+
+    /**
+     * @var PageRankingBuilder
+     */
+    private $pageRankingBuilder;
+
+    /**
+     * @var AccessibleSiteResolver
+     */
+    private $accessibleSiteResolver;
+
+    /**
+     * @var SiteFinder
+     */
+    private $siteFinder;
+
+    /**
+     * @var UriBuilder
+     */
+    private $uriBuilder;
+
+    /**
+     * @var PeakDetector
+     */
+    private $peakDetector;
+
+    public function __construct(
+        ModuleTemplateFactory $moduleTemplateFactory,
+        SummaryRepository $summaryRepository,
+        ContentContextResolverRegistry $contentContextResolverRegistry,
+        PageRenderer $pageRenderer,
+        PageRepository $pageRepository,
+        PageRankingBuilder $pageRankingBuilder,
+        AccessibleSiteResolver $accessibleSiteResolver,
+        SiteFinder $siteFinder,
+        UriBuilder $uriBuilder,
+        PeakDetector $peakDetector
+    ) {
+        $this->moduleTemplateFactory = $moduleTemplateFactory;
+        $this->summaryRepository = $summaryRepository;
+        $this->contentContextResolverRegistry = $contentContextResolverRegistry;
+        $this->pageRenderer = $pageRenderer;
+        $this->pageRepository = $pageRepository;
+        $this->pageRankingBuilder = $pageRankingBuilder;
+        $this->accessibleSiteResolver = $accessibleSiteResolver;
+        $this->siteFinder = $siteFinder;
+        $this->uriBuilder = $uriBuilder;
+        $this->peakDetector = $peakDetector;
+    }
+
+    public function indexAction(ServerRequestInterface $request): ResponseInterface
+    {
+        $moduleTemplate = $this->moduleTemplateFactory->create($request);
+        $pageId = (int)($request->getQueryParams()['id'] ?? 0);
+        $currentView = (string)($request->getQueryParams()['view'] ?? 'overview');
+        $this->addViewMenu($moduleTemplate, $pageId, $currentView);
+
+        if ($currentView === 'yearly') {
+            return $this->renderYearlyReport($request, $moduleTemplate);
+        }
+
+        $days = (int)($request->getQueryParams()['days'] ?? 7);
+
+        $view = $this->initializeView();
+
+        if ($pageId === 0) {
+            $contentPageIds = [];
+            foreach ($this->accessibleSiteResolver->getAccessibleSiteRootPageIds() as $rootPageId) {
+                $contentPageIds = array_merge($contentPageIds, $this->pageRepository->getAllContentPageIds($rootPageId));
+            }
+            $contentPageIds = array_values(array_unique($contentPageIds));
+
+            // array union (not array_merge, which renumbers integer keys): real
+            // pageview counts take precedence, pages with no traffic default to 0.
+            $pageviewsByPageId = $this->summaryRepository->getPageviewsForPageIds($contentPageIds, 30)
+                + array_fill_keys($contentPageIds, 0);
+            $lowTrafficPages = $this->pageRankingBuilder->build($pageviewsByPageId, true, 15);
+
+            $view->assignMultiple([
+                'noPageSelected' => true,
+                'lowTrafficPages' => $lowTrafficPages,
+            ]);
+            $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+            $moduleTemplate->setContent($view->render());
+
+            return new HtmlResponse($moduleTemplate->renderContent());
+        }
+
+        $rows = array_map(
+            function (array $row): array {
+                $label = $row['content_namespace'] !== null
+                    ? $this->contentContextResolverRegistry->resolveLabel($row['content_namespace'], (string)$row['content_identifier'])
+                    : null;
+                $row['label'] = $label ?? ($row['content_namespace'] !== null ? $row['content_namespace'] . ' / ' . $row['content_identifier'] : null);
+
+                return $row;
+            },
+            $this->summaryRepository->getPageSummary($pageId, $days)
+        );
+
+        $deviceBreakdown = $this->summaryRepository->getDeviceBreakdownForPage($pageId, $days);
+        $browserBreakdown = $this->summaryRepository->getBrowserBreakdownForPage($pageId, $days);
+        $trafficTypeBreakdown = $this->summaryRepository->getTrafficTypeBreakdownForPage($pageId, $days);
+        $referrerTypeBreakdown = $this->summaryRepository->getReferrerTypeBreakdownForPage($pageId, $days);
+        $topReferrerHosts = $this->summaryRepository->getTopReferrerHostsForPage($pageId, $days, 5);
+        $pageviewsSeries = $this->summaryRepository->getDailyPageviewsSeriesForPage($pageId, $days);
+        $languageBreakdown = $this->resolveLanguageLabels(
+            $this->summaryRepository->getLanguageBreakdownForPage($pageId, $days),
+            $pageId
+        );
+        $visitorTypeBreakdown = $this->summaryRepository->getVisitorTypeBreakdownForPage($pageId, $days);
+        $bounceStats = $this->summaryRepository->getBounceStatsForPage($pageId, $days);
+
+        $childPageIds = $this->pageRepository->getChildPageIds($pageId);
+        // array union (not array_merge, which renumbers integer keys): real
+        // pageview counts take precedence, missing child pages default to 0.
+        $pageviewsByChildPageId = $this->summaryRepository->getPageviewsForPageIds($childPageIds, $days)
+            + array_fill_keys($childPageIds, 0);
+        $subpages = $this->pageRankingBuilder->build($pageviewsByChildPageId);
+        $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
+
+        $view->assignMultiple([
+            'noPageSelected' => false,
+            'pageId' => $pageId,
+            'days' => $days,
+            'rows' => $rows,
+            'totalPageviews' => array_sum(array_column($rows, 'pageviews')),
+            'totalUniqueVisitors' => array_sum(array_column($rows, 'unique_visitors')),
+            'deviceBreakdown' => $deviceBreakdown,
+            'browserBreakdown' => $browserBreakdown,
+            'trafficTypeBreakdown' => $trafficTypeBreakdown,
+            'referrerTypeBreakdown' => $referrerTypeBreakdown,
+            'topReferrerHosts' => $topReferrerHosts,
+            'pageviewsSeries' => $pageviewsSeries,
+            'languageBreakdown' => $languageBreakdown,
+            'visitorTypeBreakdown' => [
+                'Neu' => $visitorTypeBreakdown['new'],
+                'Wiederkehrend' => $visitorTypeBreakdown['returning'],
+            ],
+            'bounceStats' => $bounceStats,
+            'subpages' => $subpages,
+            'nextPages' => $nextPages,
+        ]);
+        $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+        $moduleTemplate->setContent($view->render());
+
+        return new HtmlResponse($moduleTemplate->renderContent());
+    }
+
+    /**
+     * @param array<int,int> $breakdown language_uid => hits
+     * @return array<string,int> resolved label => hits
+     */
+    private function resolveLanguageLabels(array $breakdown, int $pageId): array
+    {
+        try {
+            $site = $this->siteFinder->getSiteByPageId($pageId);
+        } catch (\TYPO3\CMS\Core\Exception\SiteNotFoundException $exception) {
+            $site = null;
+        }
+
+        $labeled = [];
+        foreach ($breakdown as $languageUid => $hits) {
+            $label = 'Sprache ' . $languageUid;
+            if ($site !== null) {
+                try {
+                    $label = $site->getLanguageById((int)$languageUid)->getTitle();
+                } catch (\InvalidArgumentException $exception) {
+                    // language no longer configured on the site - keep the fallback label
+                }
+            }
+            $labeled[$label] = $hits;
+        }
+
+        return $labeled;
+    }
+
+    private function addViewMenu(ModuleTemplate $moduleTemplate, int $pageId, string $currentView): void
+    {
+        $menuRegistry = $moduleTemplate->getDocHeaderComponent()->getMenuRegistry();
+        $menu = $menuRegistry->makeMenu();
+        $menu->setIdentifier('AnalyticsModuleViewMenu');
+        foreach (['overview' => 'Übersicht', 'yearly' => 'Jahresbericht'] as $key => $label) {
+            $menuItem = $menu->makeMenuItem()
+                ->setTitle($label)
+                ->setHref((string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'view' => $key]))
+                ->setActive($currentView === $key);
+            $menu->addMenuItem($menuItem);
+        }
+        $menuRegistry->addMenu($menu);
+    }
+
+    private function dayBucket(\DateTimeImmutable $date): int
+    {
+        return intdiv($date->getTimestamp(), 86400) * 86400;
+    }
+
+    private function renderYearlyReport(ServerRequestInterface $request, ModuleTemplate $moduleTemplate): ResponseInterface
+    {
+        $siteIdentifiers = $this->accessibleSiteResolver->getAccessibleSiteIdentifiers();
+        $utc = new \DateTimeZone('UTC');
+        $currentYear = (int)(new \DateTimeImmutable('now', $utc))->format('Y');
+        // Clamped, not just cast: an out-of-range year (reachable via the "<- {year-1}"
+        // nav link, a bookmarked URL, or a blank/non-numeric ?year=) would otherwise feed
+        // straight into new \DateTimeImmutable("$year-01-01"), which throws outright for
+        // a negative year ("Double timezone specification").
+        $requestedYear = (int)($request->getQueryParams()['year'] ?? $currentYear);
+        $year = max(2000, min($currentYear, $requestedYear));
+
+        $desiredFrom = $this->dayBucket(new \DateTimeImmutable("$year-01-01", $utc));
+        $desiredTo = $this->dayBucket(new \DateTimeImmutable("$year-12-31", $utc));
+        $today = $this->dayBucket(new \DateTimeImmutable('today', $utc));
+        $toDay = min($desiredTo, $today);
+
+        $earliestDay = $this->summaryRepository->getEarliestAggregatedDay($siteIdentifiers);
+        $fromDay = $earliestDay !== null ? max($desiredFrom, $earliestDay) : $desiredFrom;
+        $hasData = $earliestDay !== null && $fromDay <= $toDay;
+
+        $view = GeneralUtility::makeInstance(StandaloneView::class);
+        $view->setTemplatePathAndFilename(
+            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Partials/YearlyReport.html')
+        );
+        $view->setPartialRootPaths([
+            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Partials/'),
+        ]);
+
+        $templateVars = [
+            'year' => $year,
+            'hasData' => $hasData,
+            'dataSinceClamped' => $earliestDay !== null && $fromDay > $desiredFrom,
+            'fromDate' => (new \DateTimeImmutable('@' . $fromDay))->format('d.m.Y'),
+            'toDate' => (new \DateTimeImmutable('@' . $toDay))->format('d.m.Y'),
+            'previousYearUrl' => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['view' => 'yearly', 'year' => $year - 1]),
+            'nextYearUrl' => $year < $currentYear
+                ? (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['view' => 'yearly', 'year' => $year + 1])
+                : null,
+        ];
+
+        if ($hasData) {
+            $rawDailySeries = $this->summaryRepository->getDailyPageviewsSeriesForRange($siteIdentifiers, $fromDay, $toDay);
+            // rebuildDay() never writes a tx_analytics_summary_site row for a day with
+            // zero human pageviews, so days without any traffic are simply absent from
+            // $rawDailySeries - fill them with 0 so the chart's x-axis is a uniform
+            // daily series and the peak detector's mean/stddev reflect quiet days too.
+            $dailySeries = [];
+            for ($day = $fromDay; $day <= $toDay; $day += 86400) {
+                $dailySeries[(new \DateTimeImmutable('@' . $day))->format('Y-m-d')] = 0;
+            }
+            foreach ($rawDailySeries as $date => $pageviews) {
+                $dailySeries[$date] = $pageviews;
+            }
+            $totalDays = intdiv($toDay - $fromDay, 86400) + 1;
+            $midDay = $fromDay + intdiv($totalDays, 2) * 86400;
+
+            $firstHalf = $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $fromDay, $midDay - 86400);
+            $secondHalf = $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $midDay, $toDay);
+
+            $peaks = [];
+            foreach ($this->peakDetector->findPeaks($dailySeries) as $date => $pageviews) {
+                $dayTimestamp = $this->dayBucket(\DateTimeImmutable::createFromFormat('Y-m-d', $date, $utc));
+                $topPage = $this->summaryRepository->getTopPagesForRange($siteIdentifiers, $dayTimestamp, $dayTimestamp, 1);
+                $peaks[] = [
+                    'date' => $date,
+                    'pageviews' => $pageviews,
+                    'reason' => $topPage !== [] ? $this->pageRepository->getTitleAndSlug($topPage[0]['page_id'])['title'] : null,
+                ];
+            }
+
+            $templateVars += [
+                'totalPageviews' => array_sum($dailySeries),
+                'totalUniqueVisitors' => $this->summaryRepository->getTotalUniqueVisitorsForRange($siteIdentifiers, $fromDay, $toDay),
+                'dailySeries' => $dailySeries,
+                'topPages' => $this->pageRankingBuilder->build(
+                    $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $fromDay, $toDay),
+                    false,
+                    10
+                ),
+                'growthRanking' => $this->pageRankingBuilder->buildGrowthRanking($firstHalf, $secondHalf, 10),
+                'peaks' => $peaks,
+            ];
+        }
+
+        $view->assignMultiple($templateVars);
+        $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/YearlyReport.css');
+        $moduleTemplate->setContent($view->render());
+
+        return new HtmlResponse($moduleTemplate->renderContent());
+    }
+
+    private function initializeView(): StandaloneView
+    {
+        $view = GeneralUtility::makeInstance(StandaloneView::class);
+        $view->setTemplatePathAndFilename(
+            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Templates/AnalyticsModule/Index.html')
+        );
+        $view->setPartialRootPaths([
+            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Partials/'),
+        ]);
+
+        return $view;
+    }
+}
