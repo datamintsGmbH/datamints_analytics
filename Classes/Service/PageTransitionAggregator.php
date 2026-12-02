@@ -9,8 +9,8 @@ namespace Datamints\Analytics\Service;
  * visitors next went to that page" transition counts - the basis for the
  * "Naechste Seiten" section on the Analytics module.
  *
- * Deliberately plain PHP instead of a SQL window function (LAG()): the
- * production database is shared hosting and may be MySQL 5.7, which has no
+ * Deliberately plain PHP instead of a SQL window function (LAG()): TYPO3 11.5
+ * still supports MySQL 5.7 (common on shared hosting), which has no
  * window function support, so this needs to work without relying on one.
  */
 class PageTransitionAggregator
