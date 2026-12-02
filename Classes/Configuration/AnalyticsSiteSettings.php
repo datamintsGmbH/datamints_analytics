@@ -14,6 +14,8 @@ final class AnalyticsSiteSettings
 
     public bool $enabled;
 
+    public ?string $searchConsoleProperty;
+
     private function __construct()
     {
     }
@@ -33,6 +35,7 @@ final class AnalyticsSiteSettings
         // link-only nodes that have no real title/slug of their own.
         $settings->excludeDoktypes = array_map('intval', $analytics['excludeDoktypes'] ?? [254, 199, 4, 7]);
         $settings->excludePageIds = array_map('intval', $analytics['excludePageIds'] ?? []);
+        $settings->searchConsoleProperty = $analytics['searchConsole']['property'] ?? null;
 
         return $settings;
     }

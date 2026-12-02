@@ -151,3 +151,64 @@ CREATE TABLE tx_analytics_visitor_seen (
 
 	PRIMARY KEY (site_identifier, stable_visitor_hash)
 );
+
+CREATE TABLE tx_analytics_gsc_site (
+	uid int(11) NOT NULL auto_increment,
+	day int(11) unsigned NOT NULL DEFAULT 0,
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	device_type varchar(10) NOT NULL DEFAULT '',
+	clicks int(11) unsigned NOT NULL DEFAULT 0,
+	impressions int(11) unsigned NOT NULL DEFAULT 0,
+	position_sum decimal(14,2) unsigned NOT NULL DEFAULT 0.00,
+
+	PRIMARY KEY (uid),
+	KEY day_site (day, site_identifier)
+);
+
+CREATE TABLE tx_analytics_gsc_page (
+	uid int(11) NOT NULL auto_increment,
+	day int(11) unsigned NOT NULL DEFAULT 0,
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	page_id int(11) unsigned NOT NULL DEFAULT 0,
+	clicks int(11) unsigned NOT NULL DEFAULT 0,
+	impressions int(11) unsigned NOT NULL DEFAULT 0,
+	position_sum decimal(14,2) unsigned NOT NULL DEFAULT 0.00,
+
+	PRIMARY KEY (uid),
+	KEY day_site_page (day, site_identifier, page_id)
+);
+
+CREATE TABLE tx_analytics_gsc_query (
+	uid int(11) NOT NULL auto_increment,
+	day int(11) unsigned NOT NULL DEFAULT 0,
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	page_id int(11) unsigned NOT NULL DEFAULT 0,
+	query varchar(255) NOT NULL DEFAULT '',
+	clicks int(11) unsigned NOT NULL DEFAULT 0,
+	impressions int(11) unsigned NOT NULL DEFAULT 0,
+	position_sum decimal(14,2) unsigned NOT NULL DEFAULT 0.00,
+
+	PRIMARY KEY (uid),
+	KEY day_site_page (day, site_identifier, page_id)
+);
+
+CREATE TABLE tx_analytics_gsc_url_map (
+	uid int(11) NOT NULL auto_increment,
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	url varchar(2048) NOT NULL DEFAULT '',
+	url_hash char(32) NOT NULL DEFAULT '',
+	page_id int(11) unsigned NOT NULL DEFAULT 0,
+	content_namespace varchar(100) DEFAULT NULL,
+	content_identifier varchar(255) DEFAULT NULL,
+	resolved_at int(11) unsigned NOT NULL DEFAULT 0,
+
+	PRIMARY KEY (uid),
+	UNIQUE KEY site_url_hash (site_identifier, url_hash)
+);
+
+CREATE TABLE tx_analytics_gsc_import_state (
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	backfill_completed_until int(11) unsigned NOT NULL DEFAULT 0,
+
+	PRIMARY KEY (site_identifier)
+);
