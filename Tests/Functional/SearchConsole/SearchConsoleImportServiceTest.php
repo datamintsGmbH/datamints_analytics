@@ -91,8 +91,16 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
 
         $client = $this->createMock(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnMap([
+            // Two rows for the SAME date+device bucket, with deliberately
+            // different impression counts, so that an impressions-weighted
+            // position_sum (3.2*50 + 5.0*10 = 210.0) is distinguishable
+            // from a plain sum of raw position values (3.2+5.0 = 8.2) -
+            // the latter would be what a buggy accumulate() produces.
             [self::SITE_URL, '2026-11-01', '2026-11-01', ['date', 'device'], 25000, 0,
-                [['keys' => ['2026-11-01', 'DESKTOP'], 'clicks' => 5.0, 'impressions' => 50.0, 'position' => 3.2]]],
+                [
+                    ['keys' => ['2026-11-01', 'DESKTOP'], 'clicks' => 5.0, 'impressions' => 50.0, 'position' => 3.2],
+                    ['keys' => ['2026-11-01', 'DESKTOP'], 'clicks' => 2.0, 'impressions' => 10.0, 'position' => 5.0],
+                ]],
             [self::SITE_URL, '2026-11-01', '2026-11-01', ['date', 'page'], 25000, 0,
                 [['keys' => ['2026-11-01', 'https://www.hut-weilheim.de/ueber-uns'], 'clicks' => 5.0, 'impressions' => 50.0, 'position' => 3.2]]],
             [self::SITE_URL, '2026-11-01', '2026-11-01', ['date', 'page', 'query'], 25000, 0,
@@ -108,12 +116,16 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
         $siteRows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_site')->select(['*'], 'tx_analytics_gsc_site')->fetchAllAssociative();
         self::assertCount(1, $siteRows);
         self::assertSame('desktop', $siteRows[0]['device_type']);
-        self::assertSame(5, (int)$siteRows[0]['clicks']);
-        self::assertSame(50, (int)$siteRows[0]['impressions']);
+        self::assertSame(7, (int)$siteRows[0]['clicks']);
+        self::assertSame(60, (int)$siteRows[0]['impressions']);
+        // Impressions-weighted: 3.2*50 + 5.0*10 = 210.0. A plain sum of
+        // raw position values (3.2 + 5.0 = 8.2) would fail this assertion.
+        self::assertEqualsWithDelta(210.0, (float)$siteRows[0]['position_sum'], 0.001);
 
         $pageRows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page')->select(['*'], 'tx_analytics_gsc_page')->fetchAllAssociative();
         self::assertCount(1, $pageRows);
         self::assertSame(self::UEBER_UNS_PAGE_ID, (int)$pageRows[0]['page_id']);
+        self::assertEqualsWithDelta(160.0, (float)$pageRows[0]['position_sum'], 0.001); // 3.2*50
 
         $queryRows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query')->select(['*'], 'tx_analytics_gsc_query')->fetchAllAssociative();
         self::assertCount(2, $queryRows); // one page-scoped, one site-wide (page_id = 0)
@@ -122,8 +134,10 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
         self::assertCount(1, $pageScopedQueryRows);
         self::assertSame(self::UEBER_UNS_PAGE_ID, (int)$pageScopedQueryRows[0]['page_id']);
         self::assertSame('hut weilheim', $pageScopedQueryRows[0]['query']);
+        self::assertEqualsWithDelta(160.0, (float)$pageScopedQueryRows[0]['position_sum'], 0.001); // 3.2*50
         self::assertCount(1, $siteWideQueryRows);
         self::assertSame('hut weilheim', $siteWideQueryRows[0]['query']);
+        self::assertEqualsWithDelta(160.0, (float)$siteWideQueryRows[0]['position_sum'], 0.001); // 3.2*50
 
         // The URL was resolved once (by the ['date','page'] call) and cached;
         // the ['date','page','query'] call for the same URL must hit that

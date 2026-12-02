@@ -178,7 +178,11 @@ class SearchConsoleImportService
     {
         $metrics['clicks'] += $row['clicks'];
         $metrics['impressions'] += $row['impressions'];
-        $metrics['positionSum'] += $row['position'];
+        // Weighted by impressions, not a plain sum of position values, so
+        // that SUM(position_sum) / SUM(impressions) over any later date
+        // range yields a correct impressions-weighted average position.
+        // A row with 10,000 impressions must outweigh one with 1.
+        $metrics['positionSum'] += $row['position'] * $row['impressions'];
     }
 
     /**
