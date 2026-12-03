@@ -48,25 +48,37 @@ class PageRepository
     }
 
     /**
-     * Direct child pages only (doktype "Ordner"/254 and "Trenner"/199 excluded,
+     * Direct child pages only (doktypes in $excludeDoktypes excluded - callers
+     * pass the site's analytics.excludeDoktypes, so folders, spacers,
+     * shortcuts and mount points don't show up as "pages without traffic" -
      * deleted/hidden excluded), ordered like the page tree.
      *
+     * @param int[] $excludeDoktypes
      * @return int[]
      */
-    public function getChildPageIds(int $parentPageId): array
+    public function getChildPageIds(int $parentPageId, array $excludeDoktypes = [199, 254]): array
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
         $queryBuilder = $connection->createQueryBuilder();
 
-        $rows = $queryBuilder
+        $queryBuilder
             ->select('uid')
             ->from('pages')
             ->where(
                 $queryBuilder->expr()->eq('pid', $queryBuilder->createNamedParameter($parentPageId, Connection::PARAM_INT)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0),
-                $queryBuilder->expr()->notIn('doktype', [199, 254])
-            )
+                $queryBuilder->expr()->eq('hidden', 0)
+            );
+        if ($excludeDoktypes !== []) {
+            $queryBuilder->andWhere(
+                $queryBuilder->expr()->notIn(
+                    'doktype',
+                    $queryBuilder->createNamedParameter(array_map('intval', $excludeDoktypes), Connection::PARAM_INT_ARRAY)
+                )
+            );
+        }
+
+        $rows = $queryBuilder
             ->orderBy('sorting', 'ASC')
             ->executeQuery()
             ->fetchFirstColumn();
@@ -75,8 +87,9 @@ class PageRepository
     }
 
     /**
-     * The whole page tree under (and including) $rootPageId, excluding
-     * doktype "Ordner"/254 and "Trenner"/199 from the RESULT - but, unlike
+     * The whole page tree under (and including) $rootPageId, excluding the
+     * doktypes in $excludeDoktypes (the site's analytics.excludeDoktypes:
+     * folders, spacers, shortcuts, mount points) from the RESULT - but, unlike
      * getChildPageIds(), still descending THROUGH folders to find real
      * content pages nested inside them (a common page tree layout has
      * top-level navigation folders with the actual content pages one level
@@ -85,10 +98,12 @@ class PageRepository
      * query per page); capped at 20 levels as a defensive guard against a
      * corrupted pid cycle.
      *
+     * @param int[] $excludeDoktypes
      * @return int[]
      */
-    public function getAllContentPageIds(int $rootPageId): array
+    public function getAllContentPageIds(int $rootPageId, array $excludeDoktypes = [199, 254]): array
     {
+        $excludeDoktypes = array_map('intval', $excludeDoktypes);
         $contentPageIds = [];
         $currentLevelIds = [$rootPageId];
         $levelsRemaining = 20;
@@ -98,7 +113,7 @@ class PageRepository
             $existingUidsThisLevel = [];
 
             foreach ($rows as $row) {
-                if (!in_array($row['doktype'], [199, 254], true)) {
+                if (!in_array($row['doktype'], $excludeDoktypes, true)) {
                     $contentPageIds[] = $row['uid'];
                 }
                 $existingUidsThisLevel[] = $row['uid'];

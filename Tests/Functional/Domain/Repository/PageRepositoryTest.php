@@ -151,4 +151,40 @@ class PageRepositoryTest extends FunctionalTestCase
 
         self::assertSame([], $subject->getAllContentPageIds(999999));
     }
+
+    /**
+     * @test
+     */
+    public function getChildPageIdsExcludesGivenDoktypes(): void
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', ['uid' => 1, 'pid' => 0, 'doktype' => 1, 'title' => 'Root', 'sorting' => 0]);
+        $connection->insert('pages', ['uid' => 2, 'pid' => 1, 'doktype' => 1, 'title' => 'Content', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 3, 'pid' => 1, 'doktype' => 4, 'title' => 'Shortcut', 'sorting' => 20]);
+        $connection->insert('pages', ['uid' => 4, 'pid' => 1, 'doktype' => 254, 'title' => 'Folder', 'sorting' => 30]);
+
+        $subject = new PageRepository();
+
+        self::assertSame([2], $subject->getChildPageIds(1, [254, 199, 4, 7]));
+        self::assertSame([2, 3], $subject->getChildPageIds(1, [254]));
+        self::assertSame([2, 3, 4], $subject->getChildPageIds(1, []));
+    }
+
+    /**
+     * @test
+     */
+    public function getAllContentPageIdsExcludesShortcutsButDescendsThroughThem(): void
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', ['uid' => 1, 'pid' => 0, 'doktype' => 1, 'title' => 'Root', 'sorting' => 0]);
+        $connection->insert('pages', ['uid' => 2, 'pid' => 1, 'doktype' => 4, 'title' => 'Shortcut', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 3, 'pid' => 2, 'doktype' => 1, 'title' => 'Page Below Shortcut', 'sorting' => 10]);
+
+        $subject = new PageRepository();
+
+        $result = $subject->getAllContentPageIds(1, [254, 199, 4, 7]);
+        sort($result);
+
+        self::assertSame([1, 3], $result);
+    }
 }

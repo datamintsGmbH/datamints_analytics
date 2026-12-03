@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Datamints\Analytics\Controller;
 
+use Datamints\Analytics\Configuration\AnalyticsSiteSettings;
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\Dashboard\DimensionLabels;
 use Datamints\Analytics\Domain\Repository\PageRepository;
@@ -125,7 +126,10 @@ class AnalyticsModuleController
         if ($pageId === 0) {
             $contentPageIds = [];
             foreach ($this->accessibleSiteResolver->getAccessibleSiteRootPageIds() as $rootPageId) {
-                $contentPageIds = array_merge($contentPageIds, $this->pageRepository->getAllContentPageIds($rootPageId));
+                $contentPageIds = array_merge(
+                    $contentPageIds,
+                    $this->pageRepository->getAllContentPageIds($rootPageId, $this->getExcludeDoktypes($rootPageId))
+                );
             }
             $contentPageIds = array_values(array_unique($contentPageIds));
 
@@ -172,7 +176,7 @@ class AnalyticsModuleController
         $searchConsoleSummary = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days);
         $topSearchQueries = $this->summaryRepository->getTopSearchQueriesForPage($pageId, $days, 10);
 
-        $childPageIds = $this->pageRepository->getChildPageIds($pageId);
+        $childPageIds = $this->pageRepository->getChildPageIds($pageId, $this->getExcludeDoktypes($pageId));
         // array union (not array_merge, which renumbers integer keys): real
         // pageview counts take precedence, missing child pages default to 0.
         $pageviewsByChildPageId = $this->summaryRepository->getPageviewsForPageIds($childPageIds, $days)
@@ -270,6 +274,24 @@ class AnalyticsModuleController
         }
 
         return $labeled;
+    }
+
+    /**
+     * The site's analytics.excludeDoktypes (default: folder, spacer, shortcut,
+     * mount point) - the same doktypes the TrackingMiddleware never records,
+     * so they must not show up in the rankings as pages with 0 pageviews.
+     *
+     * @return int[]
+     */
+    private function getExcludeDoktypes(int $pageId): array
+    {
+        try {
+            $siteConfiguration = $this->siteFinder->getSiteByPageId($pageId)->getConfiguration();
+        } catch (\TYPO3\CMS\Core\Exception\SiteNotFoundException $exception) {
+            $siteConfiguration = [];
+        }
+
+        return AnalyticsSiteSettings::fromSiteConfiguration($siteConfiguration)->excludeDoktypes;
     }
 
     private function addViewMenu(ModuleTemplate $moduleTemplate, int $pageId, string $currentView): void

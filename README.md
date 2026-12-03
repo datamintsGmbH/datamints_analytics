@@ -273,7 +273,9 @@ Sites nicht ab. Er wird ins TYPO3-Log geschrieben, der Befehl endet dann mit Exi
   Pageviews-Verlauf mit markierten Ausreißer-Tagen, Kreisdiagramme für Geräte, Browser und
   Referrer, Sprachverteilung, Bounce-Rate, neue und wiederkehrende Besucher, Top-Referrer-Hosts,
   Folgeseiten, Bot-Anteil, RouteEnhancer-Detailaufrufe mit Datensatztitel und ein Ranking der
-  direkten Unterseiten (auch solcher mit 0 Aufrufen).
+  direkten Unterseiten (auch solcher mit 0 Aufrufen). Seiten mit einem Doktyp aus
+  `excludeDoktypes` (Standard: Ordner, Trenner, Shortcut, Mount Point) erscheinen in diesen
+  Rankings und in der Liste „wenig Traffic“ nicht, da sie nie selbst gezählt werden.
 - **Jahresbericht** (`view=yearly`): Besucherentwicklung, Top-Seiten, „Gewinner“ (stärkstes Wachstum) und besondere Peaks eines Kalenderjahres.
 
 Nicht-Admins sehen nur Sites, deren Root-Seite in ihren Webmounts liegt.
