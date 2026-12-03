@@ -12,7 +12,7 @@ Seitenmodul und über Dashboard-Widgets.
 | Namespace | `Datamints\Analytics\` |
 | TYPO3 | 14 LTS, Composer-Mode (benötigt `backend`, `dashboard` und `scheduler`) |
 | PHP | ≥ 8.2 |
-| Version | 2.1.0 (Branch `V14`; TYPO3 11.5: Branch `main`, 1.x) |
+| Version | 2.1.1 (Branch `V14`; TYPO3 11.5: Branch `main`, 1.x) |
 
 ## Funktionen
 
