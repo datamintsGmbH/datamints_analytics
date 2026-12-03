@@ -1,11 +1,11 @@
 {
     "name": "datamints/analytics",
     "type": "typo3-cms-extension",
-    "description": "Cookielose Request-Analytics fuer TYPO3: Middleware-basiertes Tracking, Aggregation, Backend-Modul und Dashboard-Widgets.",
+    "description": "Cookieless Request Analytics - Cookielose Request-Analytics für TYPO3: Middleware-basiertes Tracking, Aggregation, Backend-Modul und Dashboard-Widgets.",
     "license": "GPL-2.0-or-later",
     "authors": [
         {
-            "name": "Klaus Seher",
+            "name": "Klaus-Peter Seher",
             "email": "k.seher@datamints.com",
             "role": "Developer"
         }
@@ -56,6 +56,6 @@
         }
     },
     "suggest": {
-        "georgringer/news": "Lesbare Titel fuer News-Detailseiten im Analytics-Modul (NewsContentContextResolver)"
+        "georgringer/news": "Lesbare Titel für News-Detailseiten im Analytics-Modul (NewsContentContextResolver)"
     }
 }
