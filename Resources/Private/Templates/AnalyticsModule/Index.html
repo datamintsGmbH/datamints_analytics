@@ -40,18 +40,21 @@
                     <div class="card-body">
                         <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalPageviews}</f:format.number></span>
                         <span class="analytics-kpi-label">Pageviews</span>
+                        <f:render partial="Trend" arguments="{trend: trends.pageviews, previous: previousKpis.pageviews, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-body">
                         <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalUniqueVisitors}</f:format.number></span>
                         <span class="analytics-kpi-label">Unique Visitors</span>
+                        <f:render partial="Trend" arguments="{trend: trends.uniqueVisitors, previous: previousKpis.unique_visitors, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-body">
                         <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{bounceStats.sessions}</f:format.number></span>
                         <span class="analytics-kpi-label">Sessions gestartet auf dieser Seite</span>
+                        <f:render partial="Trend" arguments="{trend: trends.sessions, previous: previousKpis.sessions, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
@@ -59,6 +62,7 @@
                         <span class="analytics-kpi-value"><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{bounceStats.rate}</f:format.number>&nbsp;%</span>
                         <span class="analytics-kpi-label">Absprungrate</span>
                         <span class="analytics-kpi-note">Bounces: {bounceStats.bounces} von {bounceStats.sessions} Sessions</span>
+                        <f:render partial="Trend" arguments="{trend: trends.bounceRate, previous: previousBounceRateLabel, period: previousPeriodLabel}" />
                     </div>
                 </div>
             </div>

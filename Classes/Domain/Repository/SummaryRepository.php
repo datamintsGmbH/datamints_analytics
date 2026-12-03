@@ -271,6 +271,63 @@ class SummaryRepository
     }
 
     /**
+     * KPI totals of the period directly before the one covered by the
+     * $days-based methods (getPageSummary(), getBounceStatsForPage()), with the
+     * same number of day buckets - used for the trend shown on the KPI tiles.
+     *
+     * @return array{pageviews: int, unique_visitors: int, sessions: int, bounces: int, rate: float, from: int, to: int}
+     *         from/to are the first and last day bucket (UTC midnight) of the previous period
+     */
+    public function getPreviousPeriodKpisForPage(int $pageId, int $days): array
+    {
+        $currentStart = $this->daysAgoTimestamp($days);
+        // The current period spans $days + 1 buckets (today included), so the
+        // previous one does as well.
+        $previousStart = $currentStart - ($days + 1) * 86400;
+
+        $pageQuery = GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getConnectionForTable('tx_analytics_summary_page')
+            ->createQueryBuilder();
+        $pageRow = $pageQuery
+            ->selectLiteral('SUM(pageviews) AS pageviews', 'SUM(unique_visitors) AS unique_visitors')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $pageQuery->expr()->eq('page_id', $pageQuery->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $pageQuery->expr()->gte('day', $pageQuery->createNamedParameter($previousStart, \PDO::PARAM_INT)),
+                $pageQuery->expr()->lt('day', $pageQuery->createNamedParameter($currentStart, \PDO::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAssociative();
+
+        $bounceQuery = GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getConnectionForTable('tx_analytics_summary_bounce')
+            ->createQueryBuilder();
+        $bounceRow = $bounceQuery
+            ->selectLiteral('SUM(sessions) AS sessions', 'SUM(bounces) AS bounces')
+            ->from('tx_analytics_summary_bounce')
+            ->where(
+                $bounceQuery->expr()->eq('page_id', $bounceQuery->createNamedParameter($pageId, \PDO::PARAM_INT)),
+                $bounceQuery->expr()->gte('day', $bounceQuery->createNamedParameter($previousStart, \PDO::PARAM_INT)),
+                $bounceQuery->expr()->lt('day', $bounceQuery->createNamedParameter($currentStart, \PDO::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAssociative();
+
+        $sessions = (int)($bounceRow['sessions'] ?? 0);
+        $bounces = (int)($bounceRow['bounces'] ?? 0);
+
+        return [
+            'pageviews' => (int)($pageRow['pageviews'] ?? 0),
+            'unique_visitors' => (int)($pageRow['unique_visitors'] ?? 0),
+            'sessions' => $sessions,
+            'bounces' => $bounces,
+            'rate' => $sessions > 0 ? round($bounces / $sessions * 100, 1) : 0.0,
+            'from' => $previousStart,
+            'to' => $currentStart - 86400,
+        ];
+    }
+
+    /**
      * @return array{sessions: int, bounces: int, rate: float} rate is a percentage (0-100), rounded to one decimal
      */
     public function getBounceStatsForPage(int $pageId, int $days): array
