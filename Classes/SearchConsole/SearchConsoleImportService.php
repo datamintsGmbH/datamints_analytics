@@ -68,6 +68,11 @@ class SearchConsoleImportService
 
     public function importRange(SiteInterface $site, string $siteUrl, string $startDate, string $endDate): void
     {
+        // Reset per call, not per instance: SearchConsoleImportCommand's backfill reuses one
+        // service instance across many importRange() calls, and a page_id=0 cache entry must
+        // stay retriable on every call (see resolveAndCachePageId()), not just the first one
+        // this instance ever handles.
+        $this->resolvedUrls = [];
         $siteIdentifier = $site->getIdentifier();
         $dates = $this->enumerateDates($startDate, $endDate);
 
