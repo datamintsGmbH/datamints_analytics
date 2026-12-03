@@ -21,7 +21,7 @@ services:
     tags:
       - name: 'console.command'
         command: 'analytics:gsc:import'
-        description: 'Importiert Google Search Console Daten (taeglich oder rueckwirkend mit --backfill).'
+        description: 'Importiert Google Search Console Daten (täglich oder rückwirkend mit --backfill).'
         schedulable: false
 
   Datamints\Analytics\ContentContext\NewsContentContextResolver:
@@ -60,14 +60,14 @@ services:
       $dataProvider: '@Datamints\Analytics\Dashboard\PageviewsTodayDataProvider'
       $options:
         title: 'Pageviews heute'
-        subtitle: 'Ueber alle zugaenglichen Sites'
-        icon: 'content-widget-number'
+        subtitle: 'Über alle zugänglichen Sites'
+        icon: 'module-web-analytics'
     tags:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsPageviewsToday'
         groupNames: 'analytics'
         title: 'Pageviews heute'
-        description: 'Anzahl der Seitenaufrufe des heutigen Tages ueber alle zugaenglichen Sites.'
+        description: 'Anzahl der Seitenaufrufe des heutigen Tages über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-number'
         height: 'small'
         width: 'small'
@@ -78,14 +78,14 @@ services:
       $dataProvider: '@Datamints\Analytics\Dashboard\UniqueVisitorsWeekDataProvider'
       $options:
         title: 'Unique Visitors (7 Tage)'
-        subtitle: 'Ueber alle zugaenglichen Sites'
-        icon: 'content-widget-number'
+        subtitle: 'Über alle zugänglichen Sites'
+        icon: 'module-web-analytics'
     tags:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsUniqueVisitorsWeek'
         groupNames: 'analytics'
         title: 'Unique Visitors (7 Tage)'
-        description: 'Anzahl eindeutiger Besucher der letzten 7 Tage ueber alle zugaenglichen Sites.'
+        description: 'Anzahl eindeutiger Besucher der letzten 7 Tage über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-number'
         height: 'small'
         width: 'small'
@@ -112,7 +112,7 @@ services:
         identifier: 'datamintsAnalyticsTopPages'
         groupNames: 'analytics'
         title: 'Top-Seiten (7 Tage)'
-        description: 'Die meistaufgerufenen Seiten der letzten 7 Tage ueber alle zugaenglichen Sites.'
+        description: 'Die meistaufgerufenen Seiten der letzten 7 Tage über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-chart-bar'
         height: 'medium'
         width: 'medium'
@@ -126,7 +126,7 @@ services:
         identifier: 'datamintsAnalyticsSearchLandingPages'
         groupNames: 'analytics'
         title: 'Top organische Landingpages (30 Tage)'
-        description: 'Seiten mit den meisten Aufrufen ueber Suchmaschinen-Referrer, ueber alle zugaenglichen Sites.'
+        description: 'Seiten mit den meisten Aufrufen über Suchmaschinen-Referrer, über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-chart-bar'
         height: 'medium'
         width: 'medium'
@@ -139,8 +139,8 @@ services:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsDeviceBreakdown'
         groupNames: 'analytics'
-        title: 'Geraete-Verteilung'
-        description: 'Desktop/Mobile/Tablet-Verteilung der letzten 30 Tage ueber alle zugaenglichen Sites.'
+        title: 'Geräte-Verteilung'
+        description: 'Desktop/Mobile/Tablet-Verteilung der letzten 30 Tage über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-chart-pie'
         height: 'medium'
 
@@ -153,7 +153,7 @@ services:
         identifier: 'datamintsAnalyticsBrowserBreakdown'
         groupNames: 'analytics'
         title: 'Browser-Verteilung'
-        description: 'Browser-Verteilung der letzten 30 Tage ueber alle zugaenglichen Sites.'
+        description: 'Browser-Verteilung der letzten 30 Tage über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-chart-pie'
         height: 'medium'
 
@@ -166,7 +166,7 @@ services:
         identifier: 'datamintsAnalyticsSearchConsoleTrend'
         groupNames: 'analytics'
         title: 'GSC: Klicks & Impressionen'
-        description: 'Verlauf der Google-Search-Console-Klicks und -Impressionen der letzten 28 Tage ueber alle zugaenglichen Sites.'
+        description: 'Verlauf der Google-Search-Console-Klicks und -Impressionen der letzten 28 Tage über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-chart-bar'
         height: 'medium'
         width: 'medium'
@@ -179,7 +179,7 @@ services:
         identifier: 'datamintsAnalyticsSearchConsoleTopQueries'
         groupNames: 'analytics'
         title: 'GSC: Top-Suchbegriffe'
-        description: 'Die klickstaerksten Google-Search-Console-Suchbegriffe der letzten 28 Tage ueber alle zugaenglichen Sites.'
+        description: 'Die klickstärksten Google-Search-Console-Suchbegriffe der letzten 28 Tage über alle zugänglichen Sites.'
         iconIdentifier: 'content-widget-chart-bar'
         height: 'medium'
         width: 'medium'
@@ -192,7 +192,7 @@ services:
         identifier: 'datamintsAnalyticsSearchConsoleOpportunities'
         groupNames: 'analytics'
         title: 'GSC: Chancen'
-        description: 'Seiten mit vielen Impressionen, niedriger CTR und mittlerer Position (5-15) - Kandidaten fuer Snippet-Optimierung.'
+        description: 'Seiten mit vielen Impressionen, niedriger CTR und mittlerer Position (5-15) - Kandidaten für Snippet-Optimierung.'
         iconIdentifier: 'content-widget-chart-bar'
         height: 'medium'
         width: 'medium'

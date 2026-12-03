@@ -1,4 +1,10 @@
+/*
+ * Page ranking list (module, page-module header and the Top-Seiten dashboard
+ * widgets). Uses TYPO3 design tokens so it follows the backend color scheme.
+ */
 .datamints-analytics-toppages {
+    --toppages-accent: light-dark(#6a4ce2, #9887ef);
+    --toppages-text-variant: var(--typo3-text-color-variant, color-mix(in srgb, currentColor, transparent 35%));
     list-style: none;
     margin: 0;
     padding: 0;
@@ -7,9 +13,9 @@
 .toppages-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--typo3-component-border-color, color-mix(in srgb, currentColor, transparent 88%));
 }
 
 .toppages-item:last-child {
@@ -17,10 +23,10 @@
 }
 
 .toppages-rank {
-    flex: 0 0 22px;
-    text-align: center;
-    font-weight: bold;
-    color: #6a5acd;
+    flex: 0 0 24px;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    color: var(--toppages-text-variant);
 }
 
 .toppages-info {
@@ -31,15 +37,15 @@
 }
 
 .toppages-title {
-    font-weight: bold;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .toppages-slug {
-    font-size: 11px;
-    color: #888;
+    font-size: 0.8125em;
+    color: var(--toppages-text-variant);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -48,22 +54,23 @@
 .toppages-bar-track {
     display: block;
     height: 4px;
-    margin-top: 4px;
-    background-color: rgba(106, 90, 205, 0.15);
+    margin-top: 6px;
+    background-color: color-mix(in srgb, var(--toppages-accent) 14%, transparent);
     border-radius: 2px;
 }
 
 .toppages-bar {
     display: block;
     height: 100%;
-    background-color: #6a5acd;
+    min-width: 2px;
+    background-color: var(--toppages-accent);
     border-radius: 2px;
 }
 
 .toppages-views {
     flex: 0 0 auto;
-    font-weight: bold;
-    padding: 2px 8px;
-    background-color: rgba(106, 90, 205, 0.12);
-    border-radius: 10px;
+    min-width: 4.5em;
+    text-align: end;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }

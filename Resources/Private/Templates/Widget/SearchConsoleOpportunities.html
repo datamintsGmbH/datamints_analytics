@@ -7,27 +7,27 @@
                 <thead>
                     <tr>
                         <th>Seite</th>
-                        <th>Impressionen</th>
-                        <th>Klicks</th>
-                        <th>CTR</th>
-                        <th>Position</th>
+                        <th class="text-end">Impressionen</th>
+                        <th class="text-end">Klicks</th>
+                        <th class="text-end">CTR</th>
+                        <th class="text-end">Position</th>
                     </tr>
                 </thead>
                 <tbody>
                     <f:for each="{opportunities}" as="opportunity">
                         <tr>
                             <td>{opportunity.title}</td>
-                            <td>{opportunity.impressions}</td>
-                            <td>{opportunity.clicks}</td>
-                            <td><f:format.number decimals="2">{opportunity.ctr}</f:format.number></td>
-                            <td><f:format.number decimals="1">{opportunity.position}</f:format.number></td>
+                            <td class="text-end"><f:format.number decimals="0" thousandsSeparator=".">{opportunity.impressions}</f:format.number></td>
+                            <td class="text-end"><f:format.number decimals="0" thousandsSeparator=".">{opportunity.clicks}</f:format.number></td>
+                            <td class="text-end text-nowrap"><f:format.number decimals="1" decimalSeparator=",">{opportunity.ctr * 100}</f:format.number>&nbsp;%</td>
+                            <td class="text-end"><f:format.number decimals="1" decimalSeparator=",">{opportunity.position}</f:format.number></td>
                         </tr>
                     </f:for>
                 </tbody>
             </table>
         </f:then>
         <f:else>
-            <p>Keine Chancen gefunden.</p>
+            <p class="text-variant">Keine Chancen gefunden.</p>
         </f:else>
     </f:if>
 </f:section>

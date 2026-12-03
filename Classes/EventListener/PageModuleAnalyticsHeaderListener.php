@@ -71,11 +71,13 @@ final class PageModuleAnalyticsHeaderListener
         }
 
         $this->pageRenderer->loadJavaScriptModule('@datamints/analytics/analytics-charts.js');
-        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/Analytics.css');
 
+        $pageviewsSeries = $this->summaryRepository->getDailyPageviewsSeriesForPage($pageId, 7);
         $view = $this->backendViewFactory->create($request, ['datamints/analytics']);
         $view->assignMultiple([
-            'pageviewsSeries' => $this->summaryRepository->getDailyPageviewsSeriesForPage($pageId, 7),
+            'pageviewsSeries' => $pageviewsSeries,
+            'totalPageviews' => array_sum($pageviewsSeries),
             'analyticsModuleUrl' => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId]),
         ]);
 

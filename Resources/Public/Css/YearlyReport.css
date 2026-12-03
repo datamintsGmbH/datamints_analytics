@@ -1,34 +1,7 @@
-.analytics-yearly-report-year-nav {
-    display: flex;
-    gap: 16px;
-    align-items: center;
-    margin-bottom: 16px;
-}
-
-.analytics-yearly-report-tiles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 24px;
-    margin-bottom: 24px;
-}
-
-.analytics-tile {
-    display: flex;
-    flex-direction: column;
-    padding: 12px 20px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    min-width: 140px;
-}
-
-.analytics-tile strong {
-    font-size: 28px;
-}
-
-.analytics-tile span {
-    color: #666;
-}
-
+/*
+ * Yearly report: screen layout comes from Analytics.css, this file only adds
+ * the print view.
+ */
 @media print {
     /*
      * #typo3-pagetree and the scaffold content-navigation sidebar live in TYPO3's outer
@@ -38,20 +11,18 @@
      * targeted. .module-docheader IS inside this iframe (Module.html renders it as a
      * sibling of .module-body, both inside the same top-level .module wrapper).
      */
-    .module-docheader {
+    .module-docheader,
+    .analytics-yearly-report-year-nav {
         display: none;
     }
 
+    .analytics-yearly-report .card,
     .analytics-yearly-report section {
-        page-break-inside: avoid;
+        break-inside: avoid;
     }
 
-    .analytics-yearly-report-tiles {
-        max-width: 100%;
-    }
-
-    .analytics-tile {
-        page-break-inside: avoid;
+    .analytics-yearly-report .analytics-chart {
+        height: 200px;
     }
 
     .analytics-yearly-report-chart canvas {

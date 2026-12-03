@@ -33,13 +33,19 @@ class BrowserBreakdownChartDataProvider implements ChartDataProviderInterface
             30
         );
 
+        // More browsers than palette hues: the smallest ones become "Sonstige".
+        $chart = DimensionLabels::apply(
+            DimensionLabels::foldSmallest($breakdown, count(ChartColors::CATEGORICAL)),
+            DimensionLabels::BROWSER
+        );
+
         return [
-            'labels' => array_keys($breakdown),
+            'labels' => $chart['labels'],
             'datasets' => [
                 [
                     'label' => 'Browser',
-                    'data' => array_values($breakdown),
-                    'backgroundColor' => ['#6a5acd', '#20b2aa', '#ff8c69', '#ffd700', '#a9a9a9', '#dc143c', '#4682b4', '#9370db', '#3cb371', '#cd853f'],
+                    'data' => $chart['data'],
+                    'backgroundColor' => ChartColors::forKeys($chart['keys']),
                 ],
             ],
         ];

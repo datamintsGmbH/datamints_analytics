@@ -33,13 +33,15 @@ class DeviceBreakdownChartDataProvider implements ChartDataProviderInterface
             30
         );
 
+        $chart = DimensionLabels::apply($breakdown, DimensionLabels::DEVICE);
+
         return [
-            'labels' => array_keys($breakdown),
+            'labels' => $chart['labels'],
             'datasets' => [
                 [
-                    'label' => 'Geraete',
-                    'data' => array_values($breakdown),
-                    'backgroundColor' => ['#6a5acd', '#20b2aa', '#ff8c69'],
+                    'label' => 'Geräte',
+                    'data' => $chart['data'],
+                    'backgroundColor' => ChartColors::forKeys($chart['keys'], array_keys(DimensionLabels::DEVICE)),
                 ],
             ],
         ];

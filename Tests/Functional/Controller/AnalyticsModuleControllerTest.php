@@ -260,13 +260,11 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('"Sprache0":12', $normalized);
         self::assertStringContainsString('"Neu":7', $normalized);
         self::assertStringContainsString('"Wiederkehrend":2', $normalized);
-        self::assertStringContainsString('Sessions gestartet auf dieser Seite: 4', $body);
-        self::assertStringContainsString('Bounces: 1', $body);
-        // Must match the parenthesized bounce-rate format the template renders
-        // ("... ({bounceStats.rate}%)."). A bare '25' would also match "250px"
-        // from every doughnut chart tile's inline CSS (height: 250px;) and thus
-        // pass even if the bounce-rate calculation or template were broken.
-        self::assertStringContainsString('(25%)', $body);
+        self::assertStringContainsString('Bounces: 1 von 4 Sessions', $body);
+        // The bounce-rate KPI tile renders "{rate}&nbsp;%" with a German decimal
+        // separator - matching the full "25,0&nbsp;%" keeps a broken rate
+        // calculation from passing on some other "25" in the markup.
+        self::assertStringContainsString('25,0&nbsp;%', $body);
     }
 
     /**

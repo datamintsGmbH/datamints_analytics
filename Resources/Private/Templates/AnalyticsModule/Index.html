@@ -2,178 +2,258 @@
 <f:layout name="Module" />
 
 <f:section name="Content">
-    <h1>Analytics</h1>
+<div class="analytics">
     <f:if condition="{noPageSelected}">
         <f:then>
-            <p>Bitte eine Seite im Seitenbaum auswählen, um die Analytics-Übersicht dieser Seite zu sehen.</p>
+            <div class="analytics-head">
+                <div>
+                    <h1>Analytics</h1>
+                    <p class="analytics-head-meta">Bitte eine Seite im Seitenbaum auswählen, um die Analytics-Übersicht dieser Seite zu sehen.</p>
+                </div>
+            </div>
 
-            <h3>Seiten ohne/mit wenig Traffic (30 Tage)</h3>
-            <p>Diese Seiten haben ueber alle zugaenglichen Sites am wenigsten Aufrufe erhalten - moegliche Kandidaten fuer SEO-Optimierung oder eine Ueberpruefung, ob sie noch benoetigt werden.</p>
-            <f:render partial="PageRankingList" arguments="{pages: lowTrafficPages, emptyText: 'Keine Daten vorhanden.'}" />
+            <section class="analytics-section">
+                <h2>Seiten ohne oder mit wenig Traffic (30 Tage)</h2>
+                <p class="analytics-lead">Diese Seiten haben über alle zugänglichen Sites am wenigsten Aufrufe erhalten &ndash; mögliche Kandidaten für SEO-Optimierung oder eine Überprüfung, ob sie noch benötigt werden.</p>
+                <div class="card analytics-panel">
+                    <div class="card-body">
+                        <f:render partial="PageRankingList" arguments="{pages: lowTrafficPages, emptyText: 'Keine Daten vorhanden.'}" />
+                    </div>
+                </div>
+            </section>
         </f:then>
         <f:else>
-            <h2>Aufrufe der letzten {days} Tage (Seite {pageId})</h2>
-            <p>Gesamt: {totalPageviews} Pageviews, {totalUniqueVisitors} Unique Visitors</p>
-            <table class="table table-striped">
-                <thead>
-                    <tr>
-                        <th>Inhalt</th>
-                        <th>Pageviews</th>
-                        <th>Unique Visitors</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <f:for each="{rows}" as="row">
-                        <tr>
-                            <td><f:if condition="{row.label}"><f:then>{row.label}</f:then><f:else>Seite gesamt</f:else></f:if></td>
-                            <td>{row.pageviews}</td>
-                            <td>{row.unique_visitors}</td>
-                        </tr>
+            <div class="analytics-head">
+                <div>
+                    <h1>{pageTitle}</h1>
+                    <p class="analytics-head-meta">Analytics der letzten {days} Tage &middot; Seite {pageId}</p>
+                </div>
+                <div class="btn-group" role="group" aria-label="Zeitraum">
+                    <f:for each="{daysOptions}" as="option">
+                        <f:if condition="{option.active}">
+                            <f:then><a href="{option.url}" class="btn btn-default active" aria-current="true">{option.days} Tage</a></f:then>
+                            <f:else><a href="{option.url}" class="btn btn-default">{option.days} Tage</a></f:else>
+                        </f:if>
                     </f:for>
-                </tbody>
-            </table>
-
-            <p>Sessions gestartet auf dieser Seite: {bounceStats.sessions}, davon Bounces: {bounceStats.bounces} ({bounceStats.rate}%).</p>
-
-            <h3>Pageviews-Verlauf</h3>
-            <div style="height: 300px;">
-                <canvas
-                    data-analytics-chart='1'
-                    data-chart-type='line'
-                    data-chart-label='Pageviews'
-                    data-chart-colors='["#6a5acd"]'
-                    data-chart-dict='{pageviewsSeries -> f:format.json()}'
-                ></canvas>
+                </div>
             </div>
 
-            <div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px;">
-                <div style="flex: 1 1 280px; min-width: 240px;">
-                    <h3>Geräte</h3>
-                    <div style="height: 250px;">
-                        <canvas
-                            data-analytics-chart='1'
-                            data-chart-type='doughnut'
-                            data-chart-label='Geraete'
-                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69"]'
-                            data-chart-dict='{deviceBreakdown -> f:format.json()}'
-                        ></canvas>
+            <div class="analytics-kpis">
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalPageviews}</f:format.number></span>
+                        <span class="analytics-kpi-label">Pageviews</span>
                     </div>
                 </div>
-
-                <div style="flex: 1 1 280px; min-width: 240px;">
-                    <h3>Browser</h3>
-                    <div style="height: 250px;">
-                        <canvas
-                            data-analytics-chart='1'
-                            data-chart-type='doughnut'
-                            data-chart-label='Browser'
-                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9","#dc143c","#4682b4","#9370db","#3cb371","#cd853f"]'
-                            data-chart-dict='{browserBreakdown -> f:format.json()}'
-                        ></canvas>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalUniqueVisitors}</f:format.number></span>
+                        <span class="analytics-kpi-label">Unique Visitors</span>
                     </div>
                 </div>
-
-                <div style="flex: 1 1 280px; min-width: 240px;">
-                    <h3>Referrer</h3>
-                    <div style="height: 250px;">
-                        <canvas
-                            data-analytics-chart='1'
-                            data-chart-type='doughnut'
-                            data-chart-label='Referrer'
-                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
-                            data-chart-dict='{referrerTypeBreakdown -> f:format.json()}'
-                        ></canvas>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{bounceStats.sessions}</f:format.number></span>
+                        <span class="analytics-kpi-label">Sessions gestartet auf dieser Seite</span>
                     </div>
                 </div>
-
-                <div style="flex: 1 1 280px; min-width: 240px;">
-                    <h3>Bot vs. Mensch</h3>
-                    <div style="height: 250px;">
-                        <canvas
-                            data-analytics-chart='1'
-                            data-chart-type='doughnut'
-                            data-chart-label='Bot vs. Mensch'
-                            data-chart-colors='["#6a5acd","#dc143c"]'
-                            data-chart-dict='{trafficTypeBreakdown -> f:format.json()}'
-                        ></canvas>
-                    </div>
-                </div>
-
-                <div style="flex: 1 1 280px; min-width: 240px;">
-                    <h3>Sprache</h3>
-                    <div style="height: 250px;">
-                        <canvas
-                            data-analytics-chart='1'
-                            data-chart-type='doughnut'
-                            data-chart-label='Sprache'
-                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
-                            data-chart-dict='{languageBreakdown -> f:format.json()}'
-                        ></canvas>
-                    </div>
-                </div>
-
-                <div style="flex: 1 1 280px; min-width: 240px;">
-                    <h3>Neu vs. Wiederkehrend</h3>
-                    <div style="height: 250px;">
-                        <canvas
-                            data-analytics-chart='1'
-                            data-chart-type='doughnut'
-                            data-chart-label='Neu vs. Wiederkehrend'
-                            data-chart-colors='["#6a5acd","#20b2aa"]'
-                            data-chart-dict='{visitorTypeBreakdown -> f:format.json()}'
-                        ></canvas>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{bounceStats.rate}</f:format.number>&nbsp;%</span>
+                        <span class="analytics-kpi-label">Absprungrate</span>
+                        <span class="analytics-kpi-note">Bounces: {bounceStats.bounces} von {bounceStats.sessions} Sessions</span>
                     </div>
                 </div>
             </div>
 
-            <h4>Top-Referrer-Domains</h4>
-            <table class="table table-striped">
-                <tbody>
-                    <f:for each="{topReferrerHosts}" as="referrer">
-                        <tr><td>{referrer.referrer_host}</td><td>{referrer.hits}</td></tr>
-                    </f:for>
-                </tbody>
-            </table>
+            <section class="analytics-section">
+                <div class="card analytics-panel">
+                    <div class="card-header">
+                        <div class="card-header-body"><h2 class="card-title">Pageviews-Verlauf</h2></div>
+                    </div>
+                    <div class="card-body">
+                        <div class="analytics-chart">
+                            <canvas
+                                data-analytics-chart='1'
+                                data-chart-type='line'
+                                data-chart-label='Pageviews'
+                                data-chart-dict='{pageviewsSeries -> f:format.json()}'
+                                role="img"
+                                aria-label="Liniendiagramm: Pageviews pro Tag"
+                            ></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
-            <h3>Google Search Console</h3>
-            <p>
-                Klicks: {searchConsoleSummary.clicks}, Impressionen: {searchConsoleSummary.impressions},
-                CTR: <f:format.number decimals="2">{searchConsoleSummary.ctr}</f:format.number>,
-                Durchschnittliche Position: <f:format.number decimals="1">{searchConsoleSummary.position}</f:format.number>
-            </p>
-            <p>GSC-Klicks vs. organische Pageviews: {searchConsoleSummary.clicks} / {organicPageviews}</p>
+            <section class="analytics-section">
+                <h2>Besucher</h2>
+                <div class="analytics-chart-grid">
+                    <f:render section="Doughnut" arguments="{title: 'Geräte', dict: deviceBreakdown, labels: chartLabels.device}" />
+                    <f:render section="Doughnut" arguments="{title: 'Browser', dict: browserBreakdown, labels: chartLabels.browser}" />
+                    <f:render section="Doughnut" arguments="{title: 'Herkunft', dict: referrerTypeBreakdown, labels: chartLabels.referrer}" />
+                    <f:render section="Doughnut" arguments="{title: 'Sprache', dict: languageBreakdown}" />
+                    <f:render section="Doughnut" arguments="{title: 'Neu vs. Wiederkehrend', dict: visitorTypeBreakdown, labels: chartLabels.visitorType}" />
+                    <f:render section="Doughnut" arguments="{title: 'Bot vs. Mensch', dict: trafficTypeBreakdown, labels: chartLabels.traffic}" />
+                </div>
+            </section>
 
-            <h4>Top-Suchanfragen</h4>
-            <table class="table table-striped">
-                <thead>
-                    <tr>
-                        <th>Suchanfrage</th>
-                        <th>Klicks</th>
-                        <th>Impressionen</th>
-                        <th>CTR</th>
-                        <th>Position</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <f:for each="{topSearchQueries}" as="searchQuery">
-                        <tr>
-                            <td>{searchQuery.query}</td>
-                            <td>{searchQuery.clicks}</td>
-                            <td>{searchQuery.impressions}</td>
-                            <td><f:format.number decimals="2">{searchQuery.ctr}</f:format.number></td>
-                            <td><f:format.number decimals="1">{searchQuery.position}</f:format.number></td>
-                        </tr>
-                    </f:for>
-                </tbody>
-            </table>
+            <div class="analytics-section analytics-columns">
+                <section class="analytics-section">
+                    <h2>Inhalte</h2>
+                    <div class="table-fit">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Inhalt</th>
+                                    <th class="analytics-number">Pageviews</th>
+                                    <th class="analytics-number">Unique Visitors</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <f:for each="{rows}" as="row">
+                                    <tr>
+                                        <td><f:if condition="{row.label}"><f:then>{row.label}</f:then><f:else>Seite gesamt</f:else></f:if></td>
+                                        <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{row.pageviews}</f:format.number></td>
+                                        <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{row.unique_visitors}</f:format.number></td>
+                                    </tr>
+                                </f:for>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
 
-            <h3>Unterseiten</h3>
-            <f:render partial="PageRankingList" arguments="{pages: subpages, emptyText: 'Diese Seite hat keine Unterseiten.'}" />
+                <section class="analytics-section">
+                    <h2>Top-Referrer-Domains</h2>
+                    <f:if condition="{topReferrerHosts}">
+                        <f:then>
+                            <div class="table-fit">
+                                <table class="table table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th>Domain</th>
+                                            <th class="analytics-number">Aufrufe</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <f:for each="{topReferrerHosts}" as="referrer">
+                                            <tr>
+                                                <td>{referrer.referrer_host}</td>
+                                                <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{referrer.hits}</f:format.number></td>
+                                            </tr>
+                                        </f:for>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </f:then>
+                        <f:else>
+                            <p class="analytics-empty">Keine externen Referrer im Zeitraum.</p>
+                        </f:else>
+                    </f:if>
+                </section>
+            </div>
 
-            <h3>Nächste Seiten (Top 10)</h3>
-            <p>Wohin Besucher von dieser Seite aus als nächstes navigieren (aggregiert, anonym - keine Einzel-Besucher-Verfolgung).</p>
-            <f:render partial="PageRankingList" arguments="{pages: nextPages, emptyText: 'Keine weiteren Seitenaufrufe im Zeitraum.'}" />
+            <section class="analytics-section">
+                <h2>Google Search Console</h2>
+                <f:if condition="{searchConsoleSummary.impressions}">
+                    <f:then>
+                        <div class="analytics-kpis">
+                            <div class="card"><div class="card-body">
+                                <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{searchConsoleSummary.clicks}</f:format.number></span>
+                                <span class="analytics-kpi-label">Klicks</span>
+                                <span class="analytics-kpi-note">vs. <f:format.number decimals="0" thousandsSeparator=".">{organicPageviews}</f:format.number> organische Pageviews</span>
+                            </div></div>
+                            <div class="card"><div class="card-body">
+                                <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{searchConsoleSummary.impressions}</f:format.number></span>
+                                <span class="analytics-kpi-label">Impressionen</span>
+                            </div></div>
+                            <div class="card"><div class="card-body">
+                                <span class="analytics-kpi-value"><f:format.number decimals="1" decimalSeparator=",">{searchConsoleSummary.ctr * 100}</f:format.number>&nbsp;%</span>
+                                <span class="analytics-kpi-label">CTR</span>
+                            </div></div>
+                            <div class="card"><div class="card-body">
+                                <span class="analytics-kpi-value"><f:format.number decimals="1" decimalSeparator=",">{searchConsoleSummary.position}</f:format.number></span>
+                                <span class="analytics-kpi-label">Durchschnittliche Position</span>
+                            </div></div>
+                        </div>
+                    </f:then>
+                    <f:else>
+                        <p class="analytics-empty">Keine Search-Console-Daten für diese Seite im Zeitraum (organische Pageviews: <f:format.number decimals="0" thousandsSeparator=".">{organicPageviews}</f:format.number>).</p>
+                    </f:else>
+                </f:if>
+
+                <f:if condition="{topSearchQueries}">
+                    <h3 class="analytics-section">Top-Suchanfragen</h3>
+                    <div class="table-fit">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Suchanfrage</th>
+                                    <th class="analytics-number">Klicks</th>
+                                    <th class="analytics-number">Impressionen</th>
+                                    <th class="analytics-number">CTR</th>
+                                    <th class="analytics-number">Position</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <f:for each="{topSearchQueries}" as="searchQuery">
+                                    <tr>
+                                        <td>{searchQuery.query}</td>
+                                        <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{searchQuery.clicks}</f:format.number></td>
+                                        <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{searchQuery.impressions}</f:format.number></td>
+                                        <td class="analytics-number"><f:format.number decimals="1" decimalSeparator=",">{searchQuery.ctr * 100}</f:format.number>&nbsp;%</td>
+                                        <td class="analytics-number"><f:format.number decimals="1" decimalSeparator=",">{searchQuery.position}</f:format.number></td>
+                                    </tr>
+                                </f:for>
+                            </tbody>
+                        </table>
+                    </div>
+                </f:if>
+            </section>
+
+            <div class="analytics-section analytics-columns">
+                <section class="analytics-section">
+                    <h2>Unterseiten</h2>
+                    <div class="card analytics-panel">
+                        <div class="card-body">
+                            <f:render partial="PageRankingList" arguments="{pages: subpages, emptyText: 'Diese Seite hat keine Unterseiten.'}" />
+                        </div>
+                    </div>
+                </section>
+
+                <section class="analytics-section">
+                    <h2>Nächste Seiten (Top 10)</h2>
+                    <p class="analytics-lead">Wohin Besucher von dieser Seite aus als Nächstes navigieren (aggregiert und anonym &ndash; keine Verfolgung einzelner Besucher).</p>
+                    <div class="card analytics-panel">
+                        <div class="card-body">
+                            <f:render partial="PageRankingList" arguments="{pages: nextPages, emptyText: 'Keine weiteren Seitenaufrufe im Zeitraum.'}" />
+                        </div>
+                    </div>
+                </section>
+            </div>
         </f:else>
     </f:if>
+</div>
+</f:section>
+
+<f:section name="Doughnut">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-header-body"><h3 class="card-title">{title}</h3></div>
+        </div>
+        <div class="card-body">
+            <div class="analytics-chart analytics-chart-sm">
+                <canvas
+                    data-analytics-chart='1'
+                    data-chart-type='doughnut'
+                    data-chart-label='{title}'
+                    data-chart-labels='{labels -> f:format.json()}'
+                    data-chart-dict='{dict -> f:format.json()}'
+                    role="img"
+                    aria-label="Ringdiagramm: {title}"
+                ></canvas>
+            </div>
+        </div>
+    </div>
 </f:section>
 </html>

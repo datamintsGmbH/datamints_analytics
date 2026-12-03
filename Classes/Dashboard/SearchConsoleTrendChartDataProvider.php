@@ -48,12 +48,12 @@ class SearchConsoleTrendChartDataProvider implements ChartDataProviderInterface
                 [
                     'label' => 'Klicks',
                     'data' => $clicks,
-                    'backgroundColor' => '#6a5acd',
+                    'backgroundColor' => ChartColors::PRIMARY,
                 ],
                 [
                     'label' => 'Impressionen',
                     'data' => $impressions,
-                    'backgroundColor' => '#20b2aa',
+                    'backgroundColor' => ChartColors::SECONDARY,
                 ],
             ],
         ];

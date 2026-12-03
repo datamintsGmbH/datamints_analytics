@@ -1,0 +1,168 @@
+/*
+ * Layout for the Analytics module. Colors come from TYPO3's own design tokens
+ * (--typo3-*), so every surface, border and text follows the active backend
+ * theme and color scheme. The only own color is the accent, which is slot 1
+ * of the chart palette (see Resources/Public/JavaScript/analytics-charts.js).
+ */
+.analytics {
+    --analytics-accent: light-dark(#6a4ce2, #9887ef);
+    --analytics-accent-subtle: color-mix(in srgb, var(--analytics-accent) 16%, transparent);
+    --analytics-gap: calc(var(--typo3-spacing, 1rem) * 1.5);
+    --analytics-text-variant: var(--typo3-text-color-variant, color-mix(in srgb, currentColor, transparent 35%));
+}
+
+.analytics-section {
+    margin-top: calc(var(--analytics-gap) * 1.5);
+}
+
+.analytics-section > h2,
+.analytics-section > h3 {
+    margin-bottom: calc(var(--typo3-spacing, 1rem) * 0.25);
+}
+
+.analytics-lead {
+    color: var(--analytics-text-variant);
+    margin-bottom: var(--typo3-spacing, 1rem);
+    max-width: 75ch;
+}
+
+/* Page head: title + period switch */
+.analytics-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--typo3-spacing, 1rem);
+    margin-bottom: var(--analytics-gap);
+}
+
+.analytics-head h1 {
+    margin-bottom: 0;
+}
+
+.analytics-head-meta {
+    color: var(--analytics-text-variant);
+    margin: calc(var(--typo3-spacing, 1rem) * 0.25) 0 0;
+}
+
+/* KPI tiles */
+.analytics-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--typo3-spacing, 1rem);
+}
+
+.analytics-kpis .card {
+    margin-bottom: 0;
+}
+
+.analytics-kpi-value {
+    display: block;
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+
+.analytics-kpi-label {
+    display: block;
+    color: var(--analytics-text-variant);
+}
+
+.analytics-kpi-note {
+    display: block;
+    margin-top: calc(var(--typo3-spacing, 1rem) * 0.25);
+    font-size: 0.875em;
+    color: var(--analytics-text-variant);
+}
+
+/* Charts */
+.analytics-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--typo3-spacing, 1rem);
+}
+
+.analytics-chart-grid .card {
+    margin-bottom: 0;
+}
+
+.analytics-chart-grid .card-title,
+.analytics-panel .card-title {
+    font-size: 1rem;
+    margin: 0;
+}
+
+.analytics-chart {
+    position: relative;
+    height: 300px;
+}
+
+.analytics-chart-sm {
+    height: 260px;
+}
+
+.analytics-chart-xs {
+    height: 120px;
+}
+
+.analytics-chart-empty canvas {
+    display: none;
+}
+
+.analytics-chart-empty::after {
+    content: 'Keine Daten im Zeitraum';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--analytics-text-variant);
+    border: 1px dashed var(--typo3-component-border-color, currentColor);
+    border-radius: var(--typo3-component-border-radius, 4px);
+}
+
+/* Two-column layout for lists/tables */
+.analytics-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: var(--analytics-gap);
+}
+
+.analytics-columns > .analytics-section,
+.analytics-columns > div > .analytics-section:first-child {
+    margin-top: 0;
+}
+
+.analytics .table td.analytics-number,
+.analytics .table th.analytics-number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.analytics-empty {
+    color: var(--analytics-text-variant);
+    font-style: italic;
+}
+
+/* Page module header */
+.analytics-page-header {
+    margin-bottom: var(--typo3-spacing, 1rem);
+}
+
+.analytics-page-header .card-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--typo3-spacing, 1rem);
+}
+
+.analytics-page-header .card-title {
+    font-size: 1rem;
+    margin: 0;
+}
+
+.analytics-page-header-total {
+    color: var(--analytics-text-variant);
+    font-variant-numeric: tabular-nums;
+}
