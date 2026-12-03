@@ -12,7 +12,7 @@ Seitenmodul und über Dashboard-Widgets.
 | Namespace | `Datamints\Analytics\` |
 | TYPO3 | 11.5 LTS (benötigt `dashboard` und `scheduler`) |
 | PHP | ≥ 7.4 |
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 
 ## Funktionen
 
