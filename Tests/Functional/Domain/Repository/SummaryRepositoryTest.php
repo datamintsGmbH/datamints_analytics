@@ -257,4 +257,235 @@ class SummaryRepositoryTest extends FunctionalTestCase
 
         self::assertSame(['human' => 8, 'bot' => 2], $breakdown);
     }
+
+    /**
+     * @test
+     */
+    public function getDailyPageviewsSeriesForRangeExcludesDaysOutsideTheRange(): void
+    {
+        $series = $this->subject->getDailyPageviewsSeriesForRange(['range-test-site'], $this->twoDaysAgo, $this->twoDaysAgo + 86400);
+
+        self::assertArrayNotHasKey((new \DateTimeImmutable('@' . $this->tenDaysAgo))->format('Y-m-d'), $series);
+        self::assertSame(4, $series[(new \DateTimeImmutable('@' . $this->twoDaysAgo))->format('Y-m-d')]);
+    }
+
+    /**
+     * @test
+     */
+    public function getTopPagesForRangeSumsOnlyWithinRange(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $rows = $this->subject->getTopPagesForRange(['range-test-site'], $this->twoDaysAgo, $today, 10);
+
+        self::assertSame(50, $rows[0]['page_id']);
+        self::assertSame(10 + 4, $rows[0]['pageviews']); // today's 10 + twoDaysAgo's 4, excludes tenDaysAgo's 999
+    }
+
+    /**
+     * @test
+     */
+    public function getPageviewsByPageForRangeReturnsAPlainMap(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $map = $this->subject->getPageviewsByPageForRange(['range-test-site'], $this->twoDaysAgo, $today);
+
+        self::assertSame(10 + 4, $map[50]);
+        self::assertArrayNotHasKey(999, $map); // sanity: no stray key from the excluded fixture
+    }
+
+    /**
+     * @test
+     */
+    public function getTotalUniqueVisitorsForRangeSumsOnlyWithinRange(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        self::assertSame(8 + 3, $this->subject->getTotalUniqueVisitorsForRange(['range-test-site'], $this->twoDaysAgo, $today));
+    }
+
+    /**
+     * @test
+     */
+    public function getEarliestAggregatedDayReturnsTheOldestDay(): void
+    {
+        self::assertSame($this->tenDaysAgo, $this->subject->getEarliestAggregatedDay(['range-test-site']));
+    }
+
+    /**
+     * @test
+     */
+    public function getEarliestAggregatedDayReturnsNullWithoutAnySites(): void
+    {
+        self::assertNull($this->subject->getEarliestAggregatedDay([]));
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsoleSummaryForPageComputesCtrAndPositionFromSums(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = $today - 86400;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        $connection->insert('tx_analytics_gsc_page', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 300,
+            'clicks' => 1, 'impressions' => 10, 'position_sum' => 20,
+        ]);
+        $connection->insert('tx_analytics_gsc_page', [
+            'day' => $yesterday, 'site_identifier' => 'main', 'page_id' => 300,
+            'clicks' => 3, 'impressions' => 30, 'position_sum' => 90,
+        ]);
+
+        $summary = $this->subject->getSearchConsoleSummaryForPage(300, 7);
+
+        self::assertSame(4, $summary['clicks']);
+        self::assertSame(40, $summary['impressions']);
+        self::assertEqualsWithDelta(0.1, $summary['ctr'], 0.001); // 4/40
+        self::assertEqualsWithDelta(2.75, $summary['position'], 0.001); // (20+90)/40
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsoleSummaryForPageReturnsZeroesWhenNoData(): void
+    {
+        self::assertSame(
+            ['clicks' => 0, 'impressions' => 0, 'ctr' => 0.0, 'position' => 0.0],
+            $this->subject->getSearchConsoleSummaryForPage(999999, 7)
+        );
+    }
+
+    /**
+     * @test
+     */
+    public function getTopSearchQueriesForPageOrdersByClicksDescending(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query');
+        $connection->insert('tx_analytics_gsc_query', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 301, 'query' => 'top query',
+            'clicks' => 10, 'impressions' => 100, 'position_sum' => 150,
+        ]);
+        $connection->insert('tx_analytics_gsc_query', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 301, 'query' => 'lesser query',
+            'clicks' => 2, 'impressions' => 50, 'position_sum' => 400,
+        ]);
+
+        $queries = $this->subject->getTopSearchQueriesForPage(301, 7, 10);
+
+        self::assertSame('top query', $queries[0]['query']);
+        self::assertSame(10, $queries[0]['clicks']);
+        self::assertSame(100, $queries[0]['impressions']);
+        self::assertEqualsWithDelta(0.1, $queries[0]['ctr'], 0.001);
+        self::assertEqualsWithDelta(1.5, $queries[0]['position'], 0.001);
+        self::assertSame('lesser query', $queries[1]['query']);
+    }
+
+    /**
+     * @test
+     */
+    public function getTopSearchQueriesForPageReturnsEmptyArrayWhenNoData(): void
+    {
+        self::assertSame([], $this->subject->getTopSearchQueriesForPage(999999, 7, 10));
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsoleDailySeriesForSitesSumsAcrossDeviceTypes(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_site');
+        $connection->insert('tx_analytics_gsc_site', [
+            'day' => $today, 'site_identifier' => 'main', 'device_type' => 'desktop',
+            'clicks' => 3, 'impressions' => 30, 'position_sum' => 60,
+        ]);
+        $connection->insert('tx_analytics_gsc_site', [
+            'day' => $today, 'site_identifier' => 'main', 'device_type' => 'mobile',
+            'clicks' => 2, 'impressions' => 20, 'position_sum' => 40,
+        ]);
+
+        $series = $this->subject->getSearchConsoleDailySeriesForSites(['main'], 7);
+
+        $key = (new \DateTimeImmutable('@' . $today))->format('Y-m-d');
+        self::assertSame(['clicks' => 5, 'impressions' => 50], $series[$key]);
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsoleDailySeriesForSitesReturnsEmptyArrayWithoutSites(): void
+    {
+        self::assertSame([], $this->subject->getSearchConsoleDailySeriesForSites([], 7));
+    }
+
+    /**
+     * @test
+     */
+    public function getTopSearchQueriesSiteWideOnlyReadsPageIdZeroRows(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query');
+        $connection->insert('tx_analytics_gsc_query', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 0, 'query' => 'site wide query',
+            'clicks' => 10, 'impressions' => 100, 'position_sum' => 150,
+        ]);
+        // Per-page row for the same query text must not be counted here - it
+        // belongs to getTopSearchQueriesForPage(), not the site-wide method.
+        $connection->insert('tx_analytics_gsc_query', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 301, 'query' => 'site wide query',
+            'clicks' => 999, 'impressions' => 999, 'position_sum' => 999,
+        ]);
+
+        $queries = $this->subject->getTopSearchQueriesSiteWide(['main'], 7, 10);
+
+        self::assertCount(1, $queries);
+        self::assertSame('site wide query', $queries[0]['query']);
+        self::assertSame(10, $queries[0]['clicks']);
+        self::assertSame(100, $queries[0]['impressions']);
+        self::assertEqualsWithDelta(0.1, $queries[0]['ctr'], 0.001);
+        self::assertEqualsWithDelta(1.5, $queries[0]['position'], 0.001);
+    }
+
+    /**
+     * @test
+     */
+    public function getTopSearchQueriesSiteWideReturnsEmptyArrayWithoutSites(): void
+    {
+        self::assertSame([], $this->subject->getTopSearchQueriesSiteWide([], 7, 10));
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsolePageStatsSiteWideGroupsByPageIdAndComputesCtrAndPosition(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = $today - 86400;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        $connection->insert('tx_analytics_gsc_page', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 400,
+            'clicks' => 1, 'impressions' => 10, 'position_sum' => 20,
+        ]);
+        $connection->insert('tx_analytics_gsc_page', [
+            'day' => $yesterday, 'site_identifier' => 'main', 'page_id' => 400,
+            'clicks' => 3, 'impressions' => 30, 'position_sum' => 90,
+        ]);
+
+        $stats = $this->subject->getSearchConsolePageStatsSiteWide(['main'], 7);
+
+        self::assertCount(1, $stats);
+        self::assertSame(400, $stats[0]['page_id']);
+        self::assertSame(4, $stats[0]['clicks']);
+        self::assertSame(40, $stats[0]['impressions']);
+        self::assertEqualsWithDelta(0.1, $stats[0]['ctr'], 0.001);
+        self::assertEqualsWithDelta(2.75, $stats[0]['position'], 0.001);
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsolePageStatsSiteWideReturnsEmptyArrayWithoutSites(): void
+    {
+        self::assertSame([], $this->subject->getSearchConsolePageStatsSiteWide([], 7));
+    }
 }

@@ -38,4 +38,24 @@ class AnalyticsSiteSettingsTest extends TestCase
         self::assertSame([254], $subject->excludeDoktypes);
         self::assertSame([42, 43], $subject->excludePageIds);
     }
+
+    /**
+     * @test
+     */
+    public function fromSiteConfigurationReadsSearchConsoleProperty(): void
+    {
+        $settings = AnalyticsSiteSettings::fromSiteConfiguration([
+            'analytics' => ['enabled' => true, 'searchConsole' => ['property' => 'sc-domain:example.de']],
+        ]);
+        self::assertSame('sc-domain:example.de', $settings->searchConsoleProperty);
+    }
+
+    /**
+     * @test
+     */
+    public function fromSiteConfigurationDefaultsSearchConsolePropertyToNull(): void
+    {
+        $settings = AnalyticsSiteSettings::fromSiteConfiguration(['analytics' => ['enabled' => true]]);
+        self::assertNull($settings->searchConsoleProperty);
+    }
 }
