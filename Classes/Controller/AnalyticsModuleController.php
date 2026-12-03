@@ -168,6 +168,7 @@ class AnalyticsModuleController
         );
         $visitorTypeBreakdown = $this->summaryRepository->getVisitorTypeBreakdownForPage($pageId, $days);
         $bounceStats = $this->summaryRepository->getBounceStatsForPage($pageId, $days);
+        $previousKpis = $this->summaryRepository->getPreviousPeriodKpisForPage($pageId, $days);
         $searchConsoleSummary = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days);
         $topSearchQueries = $this->summaryRepository->getTopSearchQueriesForPage($pageId, $days, 10);
 
@@ -214,6 +215,22 @@ class AnalyticsModuleController
                 'Wiederkehrend' => $visitorTypeBreakdown['returning'],
             ],
             'bounceStats' => $bounceStats,
+            'trends' => [
+                'pageviews' => $this->buildTrend(array_sum(array_column($rows, 'pageviews')), $previousKpis['pageviews']),
+                'uniqueVisitors' => $this->buildTrend(array_sum(array_column($rows, 'unique_visitors')), $previousKpis['unique_visitors']),
+                'sessions' => $this->buildTrend($bounceStats['sessions'], $previousKpis['sessions']),
+                // Fewer bounces are better, and a rate is compared in percentage points.
+                'bounceRate' => $previousKpis['sessions'] > 0 && $bounceStats['sessions'] > 0
+                    ? $this->buildRateTrend($bounceStats['rate'], $previousKpis['rate'], false)
+                    : null,
+            ],
+            'previousKpis' => $previousKpis,
+            'previousBounceRateLabel' => number_format($previousKpis['rate'], 1, ',', '.') . ' %',
+            'previousPeriodLabel' => sprintf(
+                '%s – %s',
+                (new \DateTimeImmutable('@' . $previousKpis['from']))->format('d.m.Y'),
+                (new \DateTimeImmutable('@' . $previousKpis['to']))->format('d.m.Y')
+            ),
             'subpages' => $subpages,
             'nextPages' => $nextPages,
             'searchConsoleSummary' => $searchConsoleSummary,
@@ -268,6 +285,54 @@ class AnalyticsModuleController
             $menu->addMenuItem($menuItem);
         }
         $menuRegistry->addMenu($menu);
+    }
+
+    /**
+     * Relative change of a count against the previous period, e.g. "+7 %".
+     * Null when there is nothing to compare against (previous period empty).
+     *
+     * @return array{label: string, direction: string, sentiment: string}|null
+     */
+    private function buildTrend(int $current, int $previous, bool $higherIsBetter = true): ?array
+    {
+        if ($previous <= 0) {
+            return null;
+        }
+        $change = (int)round(($current - $previous) / $previous * 100);
+
+        return $this->trend($change, sprintf('%+d %%', $change), $higherIsBetter);
+    }
+
+    /**
+     * Change of a percentage value in percentage points, e.g. "-2,3 Pp.".
+     *
+     * @return array{label: string, direction: string, sentiment: string}
+     */
+    private function buildRateTrend(float $current, float $previous, bool $higherIsBetter): array
+    {
+        $change = round($current - $previous, 1);
+        $label = ($change > 0 ? '+' : ($change < 0 ? '−' : '±')) . number_format(abs($change), 1, ',', '.') . ' Pp.';
+
+        return $this->trend($change, $label, $higherIsBetter);
+    }
+
+    /**
+     * @return array{label: string, direction: string, sentiment: string}
+     */
+    private function trend(float $change, string $label, bool $higherIsBetter): array
+    {
+        if ($change == 0) {
+            return ['label' => str_replace(['+0', '-0'], '±0', $label), 'direction' => 'flat', 'sentiment' => 'neutral'];
+        }
+        $up = $change > 0;
+        // Use a real minus sign for the relative labels as well.
+        $label = str_replace('-', '−', $label);
+
+        return [
+            'label' => $label,
+            'direction' => $up ? 'up' : 'down',
+            'sentiment' => $up === $higherIsBetter ? 'positive' : 'negative',
+        ];
     }
 
     private function addModuleAssets(bool $withCharts): void

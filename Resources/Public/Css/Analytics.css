@@ -56,6 +56,11 @@
     margin-bottom: 0;
 }
 
+.analytics-kpis .card-body {
+    display: flex;
+    flex-direction: column;
+}
+
 .analytics-kpi-value {
     display: block;
     font-size: 1.75rem;
@@ -67,6 +72,37 @@
 .analytics-kpi-label {
     display: block;
     color: var(--analytics-text-variant);
+}
+
+.analytics-kpi-trend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25em;
+    /* pushed to the bottom so the trends of all tiles line up */
+    margin-top: auto;
+    padding-top: calc(var(--typo3-spacing, 1rem) * 0.5);
+    font-size: 0.875em;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Arrow + sign carry the direction; color only adds good/bad on top. */
+.analytics-kpi-trend-positive {
+    color: var(--typo3-text-color-success, light-dark(#2f7d32, #6cc070));
+}
+
+.analytics-kpi-trend-negative {
+    color: var(--typo3-text-color-danger, light-dark(#c62828, #f07070));
+}
+
+.analytics-kpi-trend-neutral {
+    color: var(--analytics-text-variant);
+}
+
+.analytics-kpi-trend-context {
+    /* not --typo3-text-color-variant: that mixes currentColor, i.e. the trend color */
+    color: color-mix(in srgb, var(--typo3-text-color-base, CanvasText), transparent 35%);
+    font-weight: normal;
 }
 
 .analytics-kpi-note {

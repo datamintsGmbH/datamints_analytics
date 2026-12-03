@@ -43,18 +43,21 @@
                     <div class="card-body">
                         <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalPageviews}</f:format.number></span>
                         <span class="analytics-kpi-label">Pageviews</span>
+                        <f:render section="Trend" arguments="{trend: trends.pageviews, previous: previousKpis.pageviews, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-body">
                         <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalUniqueVisitors}</f:format.number></span>
                         <span class="analytics-kpi-label">Unique Visitors</span>
+                        <f:render section="Trend" arguments="{trend: trends.uniqueVisitors, previous: previousKpis.unique_visitors, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-body">
                         <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{bounceStats.sessions}</f:format.number></span>
                         <span class="analytics-kpi-label">Sessions gestartet auf dieser Seite</span>
+                        <f:render section="Trend" arguments="{trend: trends.sessions, previous: previousKpis.sessions, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
@@ -62,6 +65,7 @@
                         <span class="analytics-kpi-value"><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{bounceStats.rate}</f:format.number>&nbsp;%</span>
                         <span class="analytics-kpi-label">Absprungrate</span>
                         <span class="analytics-kpi-note">Bounces: {bounceStats.bounces} von {bounceStats.sessions} Sessions</span>
+                        <f:render section="Trend" arguments="{trend: trends.bounceRate, previous: previousBounceRateLabel, period: previousPeriodLabel}" />
                     </div>
                 </div>
             </div>
@@ -234,6 +238,27 @@
         </f:else>
     </f:if>
 </div>
+</f:section>
+
+<f:section name="Trend">
+    <f:if condition="{trend}">
+        <f:then>
+            <span class="analytics-kpi-trend analytics-kpi-trend-{trend.sentiment}" title="Vorperiode {period}: {previous}">
+                <f:switch expression="{trend.direction}">
+                    <f:case value="up"><span aria-hidden="true">&#8599;</span></f:case>
+                    <f:case value="down"><span aria-hidden="true">&#8600;</span></f:case>
+                    <f:defaultCase><span aria-hidden="true">&#8594;</span></f:defaultCase>
+                </f:switch>
+                <strong>{trend.label}</strong>
+                <span class="analytics-kpi-trend-context">vs. Vorperiode</span>
+            </span>
+        </f:then>
+        <f:else>
+            <span class="analytics-kpi-trend analytics-kpi-trend-neutral" title="Vorperiode {period}: keine Daten">
+                <span class="analytics-kpi-trend-context">Kein Vergleich möglich</span>
+            </span>
+        </f:else>
+    </f:if>
 </f:section>
 
 <f:section name="Doughnut">
