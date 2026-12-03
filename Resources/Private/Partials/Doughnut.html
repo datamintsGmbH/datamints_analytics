@@ -1,0 +1,20 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+    <div class="card">
+        <div class="card-header">
+            <div class="card-header-body"><h3 class="card-title">{title}</h3></div>
+        </div>
+        <div class="card-body">
+            <div class="analytics-chart analytics-chart-sm">
+                <canvas
+                    data-analytics-chart='1'
+                    data-chart-type='doughnut'
+                    data-chart-label='{title}'
+                    data-chart-labels='{labels -> f:format.json()}'
+                    data-chart-dict='{dict -> f:format.json()}'
+                    role="img"
+                    aria-label="Ringdiagramm: {title}"
+                ></canvas>
+            </div>
+        </div>
+    </div>
+</html>

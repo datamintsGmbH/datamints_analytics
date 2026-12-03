@@ -1,15 +1,25 @@
-<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
-<div class="datamints-analytics-page-header">
-    <h4>Pageviews (7 Tage)</h4>
-    <div style="height: 120px;">
-        <canvas
-            data-analytics-chart='1'
-            data-chart-type='line'
-            data-chart-label='Pageviews'
-            data-chart-colors='["#6a5acd"]'
-            data-chart-dict='{pageviewsSeries -> f:format.json()}'
-        ></canvas>
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" xmlns:core="http://typo3.org/ns/TYPO3/CMS/Core/ViewHelpers" data-namespace-typo3-fluid="true">
+<div class="analytics card datamints-analytics-page-header analytics-page-header">
+    <div class="card-header">
+        <div class="card-header-body">
+            <h2 class="card-title">Pageviews (7 Tage)</h2>
+        </div>
+        <span class="analytics-page-header-total"><f:format.number decimals="0" thousandsSeparator=".">{totalPageviews}</f:format.number> gesamt</span>
     </div>
-    <p><a href="{analyticsModuleUrl}">Details im Analytics-Modul</a></p>
+    <div class="card-body">
+        <div class="analytics-chart analytics-chart-xs">
+            <canvas
+                data-analytics-chart='1'
+                data-chart-type='line'
+                data-chart-label='Pageviews'
+                data-chart-dict='{pageviewsSeries -> f:format.json()}'
+                role="img"
+                aria-label="Liniendiagramm: Pageviews der letzten 7 Tage"
+            ></canvas>
+        </div>
+    </div>
+    <div class="card-footer">
+        <a class="btn btn-default btn-sm" href="{analyticsModuleUrl}"><core:icon identifier="module-web-analytics" size="small" /> Details im Analytics-Modul</a>
+    </div>
 </div>
 </html>

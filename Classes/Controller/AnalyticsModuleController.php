@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Controller;
 
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
+use Datamints\Analytics\Dashboard\DimensionLabels;
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
@@ -23,6 +24,9 @@ use TYPO3\CMS\Fluid\View\StandaloneView;
 
 class AnalyticsModuleController
 {
+    /** Selectable periods (days) of the overview. */
+    private const DAYS_OPTIONS = [7, 30, 90, 365];
+
     /**
      * @var ModuleTemplateFactory
      */
@@ -109,6 +113,9 @@ class AnalyticsModuleController
         }
 
         $days = (int)($request->getQueryParams()['days'] ?? 7);
+        if (!in_array($days, self::DAYS_OPTIONS, true)) {
+            $days = 7;
+        }
 
         $view = $this->initializeView();
 
@@ -129,7 +136,7 @@ class AnalyticsModuleController
                 'noPageSelected' => true,
                 'lowTrafficPages' => $lowTrafficPages,
             ]);
-            $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+            $this->addModuleAssets(false);
             $moduleTemplate->setContent($view->render());
 
             return new HtmlResponse($moduleTemplate->renderContent());
@@ -173,7 +180,23 @@ class AnalyticsModuleController
         $view->assignMultiple([
             'noPageSelected' => false,
             'pageId' => $pageId,
+            'pageTitle' => $this->pageRepository->getTitleAndSlug($pageId)['title'] ?? '',
             'days' => $days,
+            'daysOptions' => array_map(
+                fn (int $option): array => [
+                    'days' => $option,
+                    'active' => $option === $days,
+                    'url' => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'view' => 'overview', 'days' => $option]),
+                ],
+                self::DAYS_OPTIONS
+            ),
+            'chartLabels' => [
+                'device' => DimensionLabels::DEVICE,
+                'browser' => DimensionLabels::BROWSER,
+                'referrer' => DimensionLabels::REFERRER,
+                'traffic' => DimensionLabels::TRAFFIC,
+                'visitorType' => DimensionLabels::VISITOR_TYPE,
+            ],
             'rows' => $rows,
             'totalPageviews' => array_sum(array_column($rows, 'pageviews')),
             'totalUniqueVisitors' => array_sum(array_column($rows, 'unique_visitors')),
@@ -197,8 +220,7 @@ class AnalyticsModuleController
             // labels 'search' (not 'organic') in referrerTypeBreakdown - see Classes/Service/ReferrerClassifier.php.
             'organicPageviews' => $referrerTypeBreakdown['search'] ?? 0,
         ]);
-        $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
-        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+        $this->addModuleAssets(true);
         $moduleTemplate->setContent($view->render());
 
         return new HtmlResponse($moduleTemplate->renderContent());
@@ -245,6 +267,15 @@ class AnalyticsModuleController
             $menu->addMenuItem($menuItem);
         }
         $menuRegistry->addMenu($menu);
+    }
+
+    private function addModuleAssets(bool $withCharts): void
+    {
+        if ($withCharts) {
+            $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
+        }
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/Analytics.css');
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
     }
 
     private function dayBucket(\DateTimeImmutable $date): int
@@ -338,8 +369,7 @@ class AnalyticsModuleController
         }
 
         $view->assignMultiple($templateVars);
-        $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
-        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+        $this->addModuleAssets(true);
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/YearlyReport.css');
         $moduleTemplate->setContent($view->render());
 

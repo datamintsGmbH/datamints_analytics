@@ -101,7 +101,7 @@ class PageModuleAnalyticsHeaderHook
         $pageviewsSeries = $this->summaryRepository->getDailyPageviewsSeriesForPage($pageId, 7);
 
         $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
-        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
+        $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/Analytics.css');
 
         $view = GeneralUtility::makeInstance(StandaloneView::class);
         $view->setTemplatePathAndFilename(
@@ -109,6 +109,7 @@ class PageModuleAnalyticsHeaderHook
         );
         $view->assignMultiple([
             'pageviewsSeries' => $pageviewsSeries,
+            'totalPageviews' => array_sum($pageviewsSeries),
             'analyticsModuleUrl' => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId]),
         ]);
 

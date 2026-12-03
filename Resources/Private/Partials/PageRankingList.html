@@ -6,19 +6,19 @@
                 <li class="toppages-item">
                     <span class="toppages-rank">{i.cycle}</span>
                     <span class="toppages-info">
-                        <span class="toppages-title">{page.title}</span>
-                        <span class="toppages-slug">{page.slug}</span>
-                        <span class="toppages-bar-track">
+                        <span class="toppages-title" title="{page.title}">{page.title}</span>
+                        <f:if condition="{page.slug}"><span class="toppages-slug">{page.slug}</span></f:if>
+                        <span class="toppages-bar-track" aria-hidden="true">
                             <span class="toppages-bar" style="width: {page.sharePercent}%;"></span>
                         </span>
                     </span>
-                    <span class="toppages-views">{page.pageviews}</span>
+                    <span class="toppages-views"><f:format.number decimals="0" thousandsSeparator=".">{page.pageviews}</f:format.number></span>
                 </li>
             </f:for>
         </ol>
     </f:then>
     <f:else>
-        <p>{emptyText}</p>
+        <p class="analytics-empty">{emptyText}</p>
     </f:else>
 </f:if>
 </html>

@@ -28,7 +28,7 @@ class DeviceBreakdownChartDataProviderTest extends TestCase
 
         $chartData = $subject->getChartData();
 
-        self::assertSame(['desktop', 'mobile'], $chartData['labels']);
+        self::assertSame(['Desktop', 'Mobil'], $chartData['labels']);
         self::assertSame([12, 5], $chartData['datasets'][0]['data']);
     }
 }

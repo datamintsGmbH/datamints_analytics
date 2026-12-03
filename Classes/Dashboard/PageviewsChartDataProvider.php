@@ -39,7 +39,8 @@ class PageviewsChartDataProvider implements ChartDataProviderInterface
                 [
                     'label' => 'Pageviews',
                     'data' => array_values($series),
-                    'backgroundColor' => '#6a5acd',
+                    'backgroundColor' => ChartColors::PRIMARY,
+                    'borderRadius' => 2,
                 ],
             ],
         ];

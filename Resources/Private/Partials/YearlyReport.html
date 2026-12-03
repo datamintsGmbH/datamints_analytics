@@ -1,95 +1,142 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
-<div class="analytics-yearly-report">
-    <div class="analytics-yearly-report-year-nav">
-        <a href="{previousYearUrl}">&#8592; {year - 1}</a>
-        <strong>{year}</strong>
-        <f:if condition="{nextYearUrl}">
-            <a href="{nextYearUrl}">{year + 1} &#8594;</a>
-        </f:if>
+<div class="analytics analytics-yearly-report">
+    <div class="analytics-head">
+        <div>
+            <h1>Jahresbericht {year}</h1>
+            <f:if condition="{hasData}">
+                <p class="analytics-head-meta">
+                    Zeitraum: {fromDate} &ndash; {toDate}
+                    <f:if condition="{dataSinceClamped}"> &middot; Daten erst seit {fromDate} vorhanden</f:if>
+                </p>
+            </f:if>
+        </div>
+        <nav class="btn-group analytics-yearly-report-year-nav" aria-label="Jahr wählen">
+            <a class="btn btn-default" href="{previousYearUrl}">&larr; {year - 1}</a>
+            <span class="btn btn-default active" aria-current="page">{year}</span>
+            <f:if condition="{nextYearUrl}">
+                <f:then><a class="btn btn-default" href="{nextYearUrl}">{year + 1} &rarr;</a></f:then>
+                <f:else><span class="btn btn-default disabled" aria-disabled="true">{year + 1} &rarr;</span></f:else>
+            </f:if>
+        </nav>
     </div>
 
     <f:if condition="{hasData}">
         <f:then>
-            <section class="analytics-yearly-report-tiles">
-                <p>Zeitraum: {fromDate} &ndash; {toDate}</p>
-                <f:if condition="{dataSinceClamped}">
-                    <p><em>Daten seit {fromDate}</em></p>
-                </f:if>
-                <div class="analytics-tile"><strong>{totalPageviews}</strong><span>Pageviews</span></div>
-                <div class="analytics-tile"><strong>{totalUniqueVisitors}</strong><span>Besuche (Summe der Tageswerte)</span></div>
+            <section class="analytics-kpis analytics-yearly-report-tiles">
+                <div class="card analytics-tile"><div class="card-body">
+                    <strong class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalPageviews}</f:format.number></strong>
+                    <span class="analytics-kpi-label">Pageviews</span>
+                </div></div>
+                <div class="card analytics-tile"><div class="card-body">
+                    <strong class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalUniqueVisitors}</f:format.number></strong>
+                    <span class="analytics-kpi-label">Besuche</span>
+                    <span class="analytics-kpi-note">Summe der Tageswerte</span>
+                </div></div>
             </section>
 
-            <section class="analytics-yearly-report-chart">
-                <h3>Besucherentwicklung</h3>
-                <div style="height: 300px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='line'
-                        data-chart-label='Pageviews'
-                        data-chart-colors='["#6a5acd"]'
-                        data-chart-dict='{dailySeries -> f:format.json()}'
-                    ></canvas>
+            <section class="analytics-section analytics-yearly-report-chart">
+                <div class="card analytics-panel">
+                    <div class="card-header">
+                        <div class="card-header-body"><h2 class="card-title">Besucherentwicklung</h2></div>
+                    </div>
+                    <div class="card-body">
+                        <div class="analytics-chart">
+                            <canvas
+                                data-analytics-chart='1'
+                                data-chart-type='line'
+                                data-chart-label='Pageviews'
+                                data-chart-dict='{dailySeries -> f:format.json()}'
+                                role="img"
+                                aria-label="Liniendiagramm: Pageviews pro Tag im Jahr {year}"
+                            ></canvas>
+                        </div>
+                    </div>
                 </div>
             </section>
 
-            <section class="analytics-yearly-report-top-pages">
-                <h3>Top-Seiten</h3>
-                <f:render partial="PageRankingList" arguments="{pages: topPages, emptyText: 'Keine Daten vorhanden.'}" />
-            </section>
+            <div class="analytics-section analytics-columns">
+                <section class="analytics-section analytics-yearly-report-top-pages">
+                    <h2>Top-Seiten</h2>
+                    <div class="card analytics-panel">
+                        <div class="card-body">
+                            <f:render partial="PageRankingList" arguments="{pages: topPages, emptyText: 'Keine Daten vorhanden.'}" />
+                        </div>
+                    </div>
+                </section>
 
-            <section class="analytics-yearly-report-growth">
-                <h3>Gewinner</h3>
-                <f:if condition="{growthRanking}">
-                    <f:then>
-                        <table class="table table-striped">
-                            <thead>
-                                <tr>
-                                    <th>Seite</th>
-                                    <th>Pageviews</th>
-                                    <th>Zuwachs</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <f:for each="{growthRanking}" as="row">
-                                    <tr>
-                                        <td>{row.title}</td>
-                                        <td>{row.pageviews}</td>
-                                        <td>{row.growthLabel}</td>
-                                    </tr>
-                                </f:for>
-                            </tbody>
-                        </table>
-                    </f:then>
-                    <f:else>
-                        <p>Keine Daten vorhanden.</p>
-                    </f:else>
-                </f:if>
-            </section>
+                <div>
+                    <section class="analytics-section analytics-yearly-report-growth">
+                        <h2>Gewinner</h2>
+                        <p class="analytics-lead">Zuwachs der zweiten gegenüber der ersten Hälfte des Zeitraums.</p>
+                        <f:if condition="{growthRanking}">
+                            <f:then>
+                                <div class="table-fit">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Seite</th>
+                                                <th class="analytics-number">Pageviews</th>
+                                                <th class="analytics-number">Zuwachs</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <f:for each="{growthRanking}" as="row">
+                                                <tr>
+                                                    <td>{row.title}</td>
+                                                    <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{row.pageviews}</f:format.number></td>
+                                                    <td class="analytics-number">{row.growthLabel}</td>
+                                                </tr>
+                                            </f:for>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </f:then>
+                            <f:else>
+                                <p class="analytics-empty">Keine Daten vorhanden.</p>
+                            </f:else>
+                        </f:if>
+                    </section>
 
-            <section class="analytics-yearly-report-peaks">
-                <h3>Besondere Peaks</h3>
-                <f:if condition="{peaks}">
-                    <f:then>
-                        <ul>
-                            <f:for each="{peaks}" as="peak">
-                                <li>
-                                    {peak.date}: {peak.pageviews} Pageviews &ndash;
-                                    <f:if condition="{peak.reason}">
-                                        <f:then>{peak.reason}</f:then>
-                                        <f:else>unbekannt</f:else>
-                                    </f:if>
-                                </li>
-                            </f:for>
-                        </ul>
-                    </f:then>
-                    <f:else>
-                        <p>Keine auffälligen Ausschläge erkannt.</p>
-                    </f:else>
-                </f:if>
-            </section>
+                    <section class="analytics-section analytics-yearly-report-peaks">
+                        <h2>Besondere Peaks</h2>
+                        <f:if condition="{peaks}">
+                            <f:then>
+                                <div class="table-fit">
+                                    <table class="table table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Datum</th>
+                                                <th class="analytics-number">Pageviews</th>
+                                                <th>Meistbesuchte Seite</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <f:for each="{peaks}" as="peak">
+                                                <tr>
+                                                    <td><f:format.date format="d.m.Y">{peak.date}</f:format.date></td>
+                                                    <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{peak.pageviews}</f:format.number></td>
+                                                    <td>
+                                                        <f:if condition="{peak.reason}">
+                                                            <f:then>{peak.reason}</f:then>
+                                                            <f:else><span class="analytics-empty">unbekannt</span></f:else>
+                                                        </f:if>
+                                                    </td>
+                                                </tr>
+                                            </f:for>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </f:then>
+                            <f:else>
+                                <p class="analytics-empty">Keine auffälligen Ausschläge erkannt.</p>
+                            </f:else>
+                        </f:if>
+                    </section>
+                </div>
+            </div>
         </f:then>
         <f:else>
-            <p>Keine Daten für diesen Zeitraum vorhanden.</p>
+            <p class="analytics-empty">Keine Daten für diesen Zeitraum vorhanden.</p>
         </f:else>
     </f:if>
 </div>
