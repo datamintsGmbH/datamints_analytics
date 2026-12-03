@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Domain\Repository;
 
 use Datamints\Analytics\Service\PageTransitionAggregator;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -35,8 +36,8 @@ class SummaryRepository
             )
             ->from('tx_analytics_summary_page')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('content_namespace', 'content_identifier')
             ->executeQuery()
@@ -77,8 +78,8 @@ class SummaryRepository
             ->selectLiteral('day', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_site')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('day')
             ->orderBy('day', 'ASC')
@@ -129,8 +130,8 @@ class SummaryRepository
             ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_page')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('page_id')
             ->orderBy('pageviews', 'DESC')
@@ -169,8 +170,8 @@ class SummaryRepository
             ->from('tx_analytics_summary_referrer')
             ->where(
                 $queryBuilder->expr()->eq('referrer_type', $queryBuilder->createNamedParameter('search')),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('page_id')
             ->executeQuery()
@@ -203,8 +204,8 @@ class SummaryRepository
             ->selectLiteral('is_bot', 'SUM(hits) AS hits')
             ->from('tx_analytics_summary_traffic')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('is_bot')
             ->executeQuery()
@@ -232,8 +233,8 @@ class SummaryRepository
             ->selectLiteral('is_bot', 'SUM(hits) AS hits')
             ->from('tx_analytics_summary_traffic')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('is_bot')
             ->executeQuery()
@@ -283,8 +284,8 @@ class SummaryRepository
             ->selectLiteral('SUM(sessions) AS sessions', 'SUM(bounces) AS bounces')
             ->from('tx_analytics_summary_bounce')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAssociative();
@@ -312,8 +313,8 @@ class SummaryRepository
             ->selectLiteral('referrer_type', 'SUM(hits) AS hits')
             ->from('tx_analytics_summary_referrer')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('referrer_type')
             ->executeQuery()
@@ -342,8 +343,8 @@ class SummaryRepository
             ->selectLiteral('visitor_type', 'SUM(hits) AS hits')
             ->from('tx_analytics_summary_visitor_type')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('visitor_type')
             ->executeQuery()
@@ -369,8 +370,8 @@ class SummaryRepository
             ->selectLiteral('referrer_host', 'SUM(hits) AS hits')
             ->from('tx_analytics_summary_referrer')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
                 $queryBuilder->expr()->isNotNull('referrer_host')
             )
             ->groupBy('referrer_host')
@@ -400,8 +401,8 @@ class SummaryRepository
             ->selectLiteral('to_page_id', 'SUM(hits) AS hits')
             ->from('tx_analytics_summary_transition')
             ->where(
-                $queryBuilder->expr()->eq('from_page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('from_page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('to_page_id')
             ->executeQuery()
@@ -428,8 +429,8 @@ class SummaryRepository
             ->selectLiteral('SUM(clicks) AS clicks', 'SUM(impressions) AS impressions', 'SUM(position_sum) AS position_sum')
             ->from('tx_analytics_gsc_page')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAssociative();
@@ -464,8 +465,8 @@ class SummaryRepository
             )
             ->from('tx_analytics_gsc_query')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('query')
             ->orderBy('clicks', 'DESC')
@@ -513,8 +514,8 @@ class SummaryRepository
             ->selectLiteral('day', 'SUM(clicks) AS clicks', 'SUM(impressions) AS impressions')
             ->from('tx_analytics_gsc_site')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('day')
             ->orderBy('day', 'ASC')
@@ -561,9 +562,9 @@ class SummaryRepository
             )
             ->from('tx_analytics_gsc_query')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter(0, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('query')
             ->orderBy('clicks', 'DESC')
@@ -616,8 +617,8 @@ class SummaryRepository
             )
             ->from('tx_analytics_gsc_page')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('page_id')
             ->executeQuery()
@@ -654,8 +655,8 @@ class SummaryRepository
             ->selectLiteral('day', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_page')
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy('day')
             ->orderBy('day', 'ASC')
@@ -688,8 +689,8 @@ class SummaryRepository
             ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_page')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('page_id', $queryBuilder->createNamedParameter($pageIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('page_id', $queryBuilder->createNamedParameter($pageIds, Connection::PARAM_INT_ARRAY))
             )
             ->groupBy('page_id')
             ->executeQuery()
@@ -720,9 +721,9 @@ class SummaryRepository
             ->selectLiteral('day', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_site')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('day')
             ->orderBy('day', 'ASC')
@@ -754,9 +755,9 @@ class SummaryRepository
             ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_page')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('page_id')
             ->orderBy('pageviews', 'DESC')
@@ -789,9 +790,9 @@ class SummaryRepository
             ->selectLiteral('page_id', 'SUM(pageviews) AS pageviews')
             ->from('tx_analytics_summary_page')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy('page_id')
             ->executeQuery()
@@ -821,9 +822,9 @@ class SummaryRepository
             ->selectLiteral('SUM(unique_visitors) AS total')
             ->from('tx_analytics_summary_site')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($fromDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lte('day', $queryBuilder->createNamedParameter($toDay, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->executeQuery()
             ->fetchOne();
@@ -847,7 +848,7 @@ class SummaryRepository
             ->selectLiteral('MIN(day) AS earliest')
             ->from('tx_analytics_summary_site')
             ->where(
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->executeQuery()
             ->fetchOne();
@@ -873,8 +874,8 @@ class SummaryRepository
             ->selectLiteral($column, 'SUM(hits) AS hits')
             ->from($table)
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->groupBy($column)
             ->executeQuery()
@@ -901,8 +902,8 @@ class SummaryRepository
             ->selectLiteral($column, 'SUM(hits) AS hits')
             ->from($table)
             ->where(
-                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT))
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
             )
             ->groupBy($column)
             ->executeQuery()
@@ -930,8 +931,8 @@ class SummaryRepository
             ->selectLiteral('SUM(' . $column . ') AS total')
             ->from('tx_analytics_summary_site')
             ->where(
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
+                $queryBuilder->expr()->in('site_identifier', $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY))
             )
             ->executeQuery()
             ->fetchOne();
@@ -1086,9 +1087,9 @@ class SummaryRepository
             ->from('tx_analytics_event')
             ->where(
                 $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
-                $queryBuilder->expr()->gte('request_time', $queryBuilder->createNamedParameter($dayStart, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->lte('request_time', $queryBuilder->createNamedParameter($dayEnd, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->eq('is_bot', $queryBuilder->createNamedParameter(0, \PDO::PARAM_INT))
+                $queryBuilder->expr()->gte('request_time', $queryBuilder->createNamedParameter($dayStart, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lte('request_time', $queryBuilder->createNamedParameter($dayEnd, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('is_bot', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -1163,9 +1164,9 @@ class SummaryRepository
             ->from('tx_analytics_event')
             ->where(
                 $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
-                $queryBuilder->expr()->gte('request_time', $queryBuilder->createNamedParameter($dayStart, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->lte('request_time', $queryBuilder->createNamedParameter($dayEnd, \PDO::PARAM_INT)),
-                $queryBuilder->expr()->eq('is_bot', $queryBuilder->createNamedParameter(0, \PDO::PARAM_INT))
+                $queryBuilder->expr()->gte('request_time', $queryBuilder->createNamedParameter($dayStart, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lte('request_time', $queryBuilder->createNamedParameter($dayEnd, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('is_bot', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -1255,7 +1256,7 @@ class SummaryRepository
                 $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
                 $queryBuilder->expr()->in(
                     'stable_visitor_hash',
-                    $queryBuilder->createNamedParameter($stableHashes, \Doctrine\DBAL\Connection::PARAM_STR_ARRAY)
+                    $queryBuilder->createNamedParameter($stableHashes, Connection::PARAM_STR_ARRAY)
                 )
             )
             ->executeQuery()

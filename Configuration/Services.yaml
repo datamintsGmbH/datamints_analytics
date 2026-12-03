@@ -10,9 +10,6 @@ services:
   Datamints\Analytics\Controller\AnalyticsModuleController:
     public: true
 
-  Datamints\Analytics\Hook\PageModuleAnalyticsHeaderHook:
-    public: true
-
   Datamints\Analytics\Command\GenerateFakeDataCommand:
     tags:
       - name: 'console.command'
@@ -61,7 +58,6 @@ services:
     class: 'TYPO3\CMS\Dashboard\Widgets\NumberWithIconWidget'
     arguments:
       $dataProvider: '@Datamints\Analytics\Dashboard\PageviewsTodayDataProvider'
-      $view: '@dashboard.views.widget'
       $options:
         title: 'Pageviews heute'
         subtitle: 'Ueber alle zugaenglichen Sites'
@@ -80,7 +76,6 @@ services:
     class: 'TYPO3\CMS\Dashboard\Widgets\NumberWithIconWidget'
     arguments:
       $dataProvider: '@Datamints\Analytics\Dashboard\UniqueVisitorsWeekDataProvider'
-      $view: '@dashboard.views.widget'
       $options:
         title: 'Unique Visitors (7 Tage)'
         subtitle: 'Ueber alle zugaenglichen Sites'
@@ -99,8 +94,6 @@ services:
     class: 'TYPO3\CMS\Dashboard\Widgets\BarChartWidget'
     arguments:
       $dataProvider: '@Datamints\Analytics\Dashboard\PageviewsChartDataProvider'
-      $view: '@dashboard.views.widget'
-      $options: []
     tags:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsPageviewsChart'
@@ -142,7 +135,6 @@ services:
     class: 'TYPO3\CMS\Dashboard\Widgets\DoughnutChartWidget'
     arguments:
       $dataProvider: '@Datamints\Analytics\Dashboard\DeviceBreakdownChartDataProvider'
-      $view: '@dashboard.views.widget'
     tags:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsDeviceBreakdown'
@@ -156,7 +148,6 @@ services:
     class: 'TYPO3\CMS\Dashboard\Widgets\DoughnutChartWidget'
     arguments:
       $dataProvider: '@Datamints\Analytics\Dashboard\BrowserBreakdownChartDataProvider'
-      $view: '@dashboard.views.widget'
     tags:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsBrowserBreakdown'
@@ -170,8 +161,6 @@ services:
     class: 'TYPO3\CMS\Dashboard\Widgets\BarChartWidget'
     arguments:
       $dataProvider: '@Datamints\Analytics\Dashboard\SearchConsoleTrendChartDataProvider'
-      $view: '@dashboard.views.widget'
-      $options: []
     tags:
       - name: dashboard.widget
         identifier: 'datamintsAnalyticsSearchConsoleTrend'

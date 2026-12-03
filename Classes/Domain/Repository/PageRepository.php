@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Datamints\Analytics\Domain\Repository;
 
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -61,7 +62,7 @@ class PageRepository
             ->select('uid')
             ->from('pages')
             ->where(
-                $queryBuilder->expr()->eq('pid', $queryBuilder->createNamedParameter($parentPageId, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->eq('pid', $queryBuilder->createNamedParameter($parentPageId, Connection::PARAM_INT)),
                 $queryBuilder->expr()->eq('deleted', 0),
                 $queryBuilder->expr()->eq('hidden', 0),
                 $queryBuilder->expr()->notIn('doktype', [199, 254])
@@ -127,7 +128,7 @@ class PageRepository
             ->select('uid', 'doktype')
             ->from('pages')
             ->where(
-                $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pageIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY)),
+                $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pageIds, Connection::PARAM_INT_ARRAY)),
                 $queryBuilder->expr()->eq('deleted', 0),
                 $queryBuilder->expr()->eq('hidden', 0)
             )
@@ -162,7 +163,7 @@ class PageRepository
             ->select('uid')
             ->from('pages')
             ->where(
-                $queryBuilder->expr()->in('pid', $queryBuilder->createNamedParameter($parentPageIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY)),
+                $queryBuilder->expr()->in('pid', $queryBuilder->createNamedParameter($parentPageIds, Connection::PARAM_INT_ARRAY)),
                 $queryBuilder->expr()->eq('deleted', 0),
                 $queryBuilder->expr()->eq('hidden', 0)
             )

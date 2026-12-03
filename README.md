@@ -10,9 +10,9 @@ Seitenmodul und über Dashboard-Widgets.
 | Extension-Key | `datamints_analytics` |
 | Composer-Name | `datamints/analytics` |
 | Namespace | `Datamints\Analytics\` |
-| TYPO3 | 11.5 LTS (benötigt `dashboard` und `scheduler`) |
-| PHP | ≥ 7.4 |
-| Version | 1.0.0 |
+| TYPO3 | 14 LTS, Composer-Mode (benötigt `backend`, `dashboard` und `scheduler`) |
+| PHP | ≥ 8.2 |
+| Version | 2.0.0 (Branch `V14`; TYPO3 11.5: Branch `main`, 1.x) |
 
 ## Funktionen
 
@@ -36,13 +36,17 @@ Seitenmodul und über Dashboard-Widgets.
 
 ## Installation
 
-1. Extension nach `typo3conf/ext/datamints_analytics` legen
-   (`git clone https://github.com/datamintsGmbH/datamints_analytics.git`) bzw. per Composer als
-   `datamints/analytics` einbinden.
-2. Extension im Extension Manager aktivieren.
-3. Datenbank-Schema anlegen: *Admin Tools > Maintenance > Analyze Database Structure*.
-4. Tracking pro Site einschalten (siehe [Konfiguration](#konfiguration)).
-5. Scheduler-Task **„Analytics: Aggregation“** anlegen, z. B. täglich nachts. Ohne diesen
+1. Repository in der Projekt-`composer.json` eintragen und die Extension installieren:
+   ```json
+   { "type": "vcs", "url": "https://github.com/datamintsGmbH/datamints_analytics.git" }
+   ```
+   ```bash
+   composer require "datamints/analytics:14.x-dev"
+   ```
+2. Datenbank-Schema anlegen: `vendor/bin/typo3 extension:setup`
+   (oder *Admin Tools > Maintenance > Analyze Database Structure*).
+3. Tracking pro Site einschalten (siehe [Konfiguration](#konfiguration)).
+4. Scheduler-Task **„Analytics: Aggregation“** anlegen, z. B. täglich nachts. Ohne diesen
    Task bleiben Modul und Widgets leer, weil sie nur aggregierte Daten lesen.
 
 ## Konfiguration
@@ -80,8 +84,9 @@ als „neu“.
 
 ## Was wird erfasst – und was nicht
 
-Die Middleware `datamints/analytics/tracking` läuft nach `typo3/cms-frontend/page-resolver` und vor
-`typo3/cms-frontend/tsfe`. Sie schreibt **einen Datensatz pro Seitenaufruf**, aber nur, wenn
+Die Middleware `datamints/analytics/tracking` läuft nach `typo3/cms-frontend/page-argument-validator`
+und vor `typo3/cms-frontend/prepare-tsfe-rendering` (also nur für aufgelöste Seiten mit gültigen
+Argumenten). Sie schreibt **einen Datensatz pro Seitenaufruf**, aber nur, wenn
 
 - die Site Analytics aktiviert hat,
 - **kein Backend-Benutzer** eingeloggt ist (Redakteure verfälschen die Zahlen nicht),
@@ -170,8 +175,8 @@ Nicht-Admins sehen nur Sites, deren Root-Seite in ihren Webmounts liegt.
 
 ### Seitenmodul
 
-Ein `drawHeaderHook` (`PageModuleAnalyticsHeaderHook`) zeigt über der Spaltenansicht der Seite
-ein kompaktes Pageviews-Diagramm der letzten 7 Tage.
+Der Event-Listener `PageModuleAnalyticsHeaderListener` (PSR-14, `ModifyPageLayoutContentEvent`)
+zeigt über der Spaltenansicht der Seite ein kompaktes Pageviews-Diagramm der letzten 7 Tage.
 
 ### Dashboard-Widgets (Gruppe „Analytics“)
 
@@ -257,9 +262,22 @@ typo3DatabaseUsername=root typo3DatabasePassword=root typo3DatabaseHost=db \
   erreichen die Middleware nicht und werden nicht gezählt.
 - Gleiche IP und gleicher User-Agent (z. B. Klassenraum hinter einem NAT mit identischen Geräten)
   zählen als ein Besucher.
-- `Configuration/Backend/Modules.php` ist bereits für TYPO3 v12+ vorbereitet. Unter 11.5 wird das
-  Modul über `ext_tables.php` registriert. Beim Upgrade muss der `addModule()`-Aufruf dort entfernt
-  werden.
+
+## Hinweise zur TYPO3-14-Migration
+
+Version 2.0 ist die Portierung von TYPO3 11.5 auf 14. Die wichtigsten Entscheidungen:
+
+| Thema | v11 | v14 |
+|---|---|---|
+| Backend-Modul | `addModule()` in `ext_tables.php` | `Configuration/Backend/Modules.php` (Route-Target, kein Extbase), Templates über `ModuleTemplate::renderResponse()` mit dem Core-Layout `Module` |
+| Seitenmodul-Kopfzeile | `drawHeaderHook` | PSR-14-Listener auf `ModifyPageLayoutContentEvent` |
+| Scheduler-Tasks | `SC_OPTIONS['scheduler']['tasks']` | native Task-Typen per TCA (`Configuration/TCA/Overrides/tx_scheduler_task.php`, `addRecordType()`) – die alte Registrierung ist seit v14 deprecated |
+| Diagramme | RequireJS-Modul | ES-Modul `@datamints/analytics/analytics-charts.js` (Import-Map in `Configuration/JavaScriptModules.php`), nutzt das von EXT:dashboard bereitgestellte `chart.js` |
+| Fluid-Views | `StandaloneView` (in v14 entfernt) | `BackendViewFactory`; die eigenen Widgets implementieren `RequestAwareWidgetInterface` |
+| DBAL-Parametertypen | `\PDO::PARAM_*`, `Doctrine\DBAL\Connection::PARAM_*_ARRAY` | `TYPO3\CMS\Core\Database\Connection::PARAM_*` (Doctrine DBAL 4) |
+
+Die Site-Konfiguration (`analytics:` in `config.yaml`) ist unverändert geblieben; sie wird
+weiterhin roh aus `Site::getConfiguration()` gelesen.
 
 ## Lizenz
 

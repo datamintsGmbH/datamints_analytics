@@ -12,15 +12,15 @@ use Datamints\Analytics\Service\PageRankingBuilder;
 use Datamints\Analytics\Service\PeakDetector;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplate;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
-use TYPO3\CMS\Core\Http\HtmlResponse;
 use TYPO3\CMS\Core\Page\PageRenderer;
 use TYPO3\CMS\Core\Site\SiteFinder;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Fluid\View\StandaloneView;
 
+#[AsController]
 class AnalyticsModuleController
 {
     /**
@@ -73,6 +73,8 @@ class AnalyticsModuleController
      */
     private $peakDetector;
 
+    private ComponentFactory $componentFactory;
+
     public function __construct(
         ModuleTemplateFactory $moduleTemplateFactory,
         SummaryRepository $summaryRepository,
@@ -83,7 +85,8 @@ class AnalyticsModuleController
         AccessibleSiteResolver $accessibleSiteResolver,
         SiteFinder $siteFinder,
         UriBuilder $uriBuilder,
-        PeakDetector $peakDetector
+        PeakDetector $peakDetector,
+        ComponentFactory $componentFactory
     ) {
         $this->moduleTemplateFactory = $moduleTemplateFactory;
         $this->summaryRepository = $summaryRepository;
@@ -95,11 +98,13 @@ class AnalyticsModuleController
         $this->siteFinder = $siteFinder;
         $this->uriBuilder = $uriBuilder;
         $this->peakDetector = $peakDetector;
+        $this->componentFactory = $componentFactory;
     }
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
     {
         $moduleTemplate = $this->moduleTemplateFactory->create($request);
+        $moduleTemplate->setTitle('Analytics');
         $pageId = (int)($request->getQueryParams()['id'] ?? 0);
         $currentView = (string)($request->getQueryParams()['view'] ?? 'overview');
         $this->addViewMenu($moduleTemplate, $pageId, $currentView);
@@ -109,8 +114,6 @@ class AnalyticsModuleController
         }
 
         $days = (int)($request->getQueryParams()['days'] ?? 7);
-
-        $view = $this->initializeView();
 
         if ($pageId === 0) {
             $contentPageIds = [];
@@ -125,14 +128,13 @@ class AnalyticsModuleController
                 + array_fill_keys($contentPageIds, 0);
             $lowTrafficPages = $this->pageRankingBuilder->build($pageviewsByPageId, true, 15);
 
-            $view->assignMultiple([
+            $moduleTemplate->assignMultiple([
                 'noPageSelected' => true,
                 'lowTrafficPages' => $lowTrafficPages,
             ]);
             $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
-            $moduleTemplate->setContent($view->render());
 
-            return new HtmlResponse($moduleTemplate->renderContent());
+            return $moduleTemplate->renderResponse('AnalyticsModule/Index');
         }
 
         $rows = array_map(
@@ -170,7 +172,7 @@ class AnalyticsModuleController
         $subpages = $this->pageRankingBuilder->build($pageviewsByChildPageId);
         $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
 
-        $view->assignMultiple([
+        $moduleTemplate->assignMultiple([
             'noPageSelected' => false,
             'pageId' => $pageId,
             'days' => $days,
@@ -197,11 +199,10 @@ class AnalyticsModuleController
             // labels 'search' (not 'organic') in referrerTypeBreakdown - see Classes/Service/ReferrerClassifier.php.
             'organicPageviews' => $referrerTypeBreakdown['search'] ?? 0,
         ]);
-        $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
+        $this->pageRenderer->loadJavaScriptModule('@datamints/analytics/analytics-charts.js');
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
-        $moduleTemplate->setContent($view->render());
 
-        return new HtmlResponse($moduleTemplate->renderContent());
+        return $moduleTemplate->renderResponse('AnalyticsModule/Index');
     }
 
     /**
@@ -235,10 +236,10 @@ class AnalyticsModuleController
     private function addViewMenu(ModuleTemplate $moduleTemplate, int $pageId, string $currentView): void
     {
         $menuRegistry = $moduleTemplate->getDocHeaderComponent()->getMenuRegistry();
-        $menu = $menuRegistry->makeMenu();
+        $menu = $this->componentFactory->createMenu();
         $menu->setIdentifier('AnalyticsModuleViewMenu');
         foreach (['overview' => 'Übersicht', 'yearly' => 'Jahresbericht'] as $key => $label) {
-            $menuItem = $menu->makeMenuItem()
+            $menuItem = $this->componentFactory->createMenuItem()
                 ->setTitle($label)
                 ->setHref((string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'view' => $key]))
                 ->setActive($currentView === $key);
@@ -272,14 +273,6 @@ class AnalyticsModuleController
         $earliestDay = $this->summaryRepository->getEarliestAggregatedDay($siteIdentifiers);
         $fromDay = $earliestDay !== null ? max($desiredFrom, $earliestDay) : $desiredFrom;
         $hasData = $earliestDay !== null && $fromDay <= $toDay;
-
-        $view = GeneralUtility::makeInstance(StandaloneView::class);
-        $view->setTemplatePathAndFilename(
-            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Partials/YearlyReport.html')
-        );
-        $view->setPartialRootPaths([
-            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Partials/'),
-        ]);
 
         $templateVars = [
             'year' => $year,
@@ -337,25 +330,11 @@ class AnalyticsModuleController
             ];
         }
 
-        $view->assignMultiple($templateVars);
-        $this->pageRenderer->loadRequireJsModule('TYPO3/CMS/DatamintsAnalytics/AnalyticsCharts');
+        $moduleTemplate->assignMultiple($templateVars);
+        $this->pageRenderer->loadJavaScriptModule('@datamints/analytics/analytics-charts.js');
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/TopPagesList.css');
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/YearlyReport.css');
-        $moduleTemplate->setContent($view->render());
 
-        return new HtmlResponse($moduleTemplate->renderContent());
-    }
-
-    private function initializeView(): StandaloneView
-    {
-        $view = GeneralUtility::makeInstance(StandaloneView::class);
-        $view->setTemplatePathAndFilename(
-            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Templates/AnalyticsModule/Index.html')
-        );
-        $view->setPartialRootPaths([
-            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Partials/'),
-        ]);
-
-        return $view;
+        return $moduleTemplate->renderResponse('AnalyticsModule/Yearly');
     }
 }

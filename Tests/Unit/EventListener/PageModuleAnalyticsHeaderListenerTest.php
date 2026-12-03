@@ -2,35 +2,27 @@
 
 declare(strict_types=1);
 
-namespace Datamints\Analytics\Tests\Unit\Hook;
+namespace Datamints\Analytics\Tests\Unit\EventListener;
 
 use Datamints\Analytics\Domain\Repository\PageRepository;
+use Datamints\Analytics\EventListener\PageModuleAnalyticsHeaderListener;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
-use Datamints\Analytics\Hook\PageModuleAnalyticsHeaderHook;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use PHPUnit\Framework\TestCase;
-use TYPO3\CMS\Backend\Controller\PageLayoutController;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\View\BackendViewFactory;
+use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Page\PageRenderer;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 
-class PageModuleAnalyticsHeaderHookTest extends TestCase
+class PageModuleAnalyticsHeaderListenerTest extends TestCase
 {
-    private function buildPageLayoutController(int $pageId): PageLayoutController
-    {
-        /** @var PageLayoutController $pObj */
-        $pObj = $this->createMock(PageLayoutController::class);
-        $pObj->id = $pageId;
-
-        return $pObj;
-    }
-
     private function buildSubject(
         ?Site $site,
         array $accessibleSiteIdentifiers,
         int $doktype
-    ): PageModuleAnalyticsHeaderHook {
+    ): PageModuleAnalyticsHeaderListener {
         $siteFinder = $this->createMock(SiteFinder::class);
         if ($site === null) {
             $siteFinder->method('getSiteByPageId')->willThrowException(new \RuntimeException('no site'));
@@ -49,14 +41,16 @@ class PageModuleAnalyticsHeaderHookTest extends TestCase
 
         $pageRenderer = $this->createMock(PageRenderer::class);
         $uriBuilder = $this->createMock(UriBuilder::class);
+        $backendViewFactory = $this->createMock(BackendViewFactory::class);
 
-        return new PageModuleAnalyticsHeaderHook(
+        return new PageModuleAnalyticsHeaderListener(
             $siteFinder,
             $accessibleSiteResolver,
             $pageRepository,
             $summaryRepository,
             $pageRenderer,
-            $uriBuilder
+            $uriBuilder,
+            $backendViewFactory
         );
     }
 
@@ -67,7 +61,7 @@ class PageModuleAnalyticsHeaderHookTest extends TestCase
     {
         $subject = $this->buildSubject(null, [], 0);
 
-        self::assertSame('', $subject->render([], $this->buildPageLayoutController(0)));
+        self::assertSame('', $subject->render(0, new ServerRequest()));
     }
 
     /**
@@ -77,7 +71,7 @@ class PageModuleAnalyticsHeaderHookTest extends TestCase
     {
         $subject = $this->buildSubject(null, [], 0);
 
-        self::assertSame('', $subject->render([], $this->buildPageLayoutController(8)));
+        self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
     /**
@@ -88,7 +82,7 @@ class PageModuleAnalyticsHeaderHookTest extends TestCase
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => false]]);
         $subject = $this->buildSubject($site, ['main'], 1);
 
-        self::assertSame('', $subject->render([], $this->buildPageLayoutController(8)));
+        self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
     /**
@@ -99,7 +93,7 @@ class PageModuleAnalyticsHeaderHookTest extends TestCase
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => true]]);
         $subject = $this->buildSubject($site, ['other-site'], 1);
 
-        self::assertSame('', $subject->render([], $this->buildPageLayoutController(8)));
+        self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
     /**
@@ -110,6 +104,6 @@ class PageModuleAnalyticsHeaderHookTest extends TestCase
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => true]]);
         $subject = $this->buildSubject($site, ['main'], 4);
 
-        self::assertSame('', $subject->render([], $this->buildPageLayoutController(8)));
+        self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 }

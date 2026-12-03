@@ -1,174 +1,179 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
-<f:if condition="{noPageSelected}">
-    <f:then>
-        <p>Bitte eine Seite im Seitenbaum auswählen, um die Analytics-Übersicht dieser Seite zu sehen.</p>
+<f:layout name="Module" />
 
-        <h3>Seiten ohne/mit wenig Traffic (30 Tage)</h3>
-        <p>Diese Seiten haben ueber alle zugaenglichen Sites am wenigsten Aufrufe erhalten - moegliche Kandidaten fuer SEO-Optimierung oder eine Ueberpruefung, ob sie noch benoetigt werden.</p>
-        <f:render partial="PageRankingList" arguments="{pages: lowTrafficPages, emptyText: 'Keine Daten vorhanden.'}" />
-    </f:then>
-    <f:else>
-        <h2>Aufrufe der letzten {days} Tage (Seite {pageId})</h2>
-        <p>Gesamt: {totalPageviews} Pageviews, {totalUniqueVisitors} Unique Visitors</p>
-        <table class="table table-striped">
-            <thead>
-                <tr>
-                    <th>Inhalt</th>
-                    <th>Pageviews</th>
-                    <th>Unique Visitors</th>
-                </tr>
-            </thead>
-            <tbody>
-                <f:for each="{rows}" as="row">
+<f:section name="Content">
+    <h1>Analytics</h1>
+    <f:if condition="{noPageSelected}">
+        <f:then>
+            <p>Bitte eine Seite im Seitenbaum auswählen, um die Analytics-Übersicht dieser Seite zu sehen.</p>
+
+            <h3>Seiten ohne/mit wenig Traffic (30 Tage)</h3>
+            <p>Diese Seiten haben ueber alle zugaenglichen Sites am wenigsten Aufrufe erhalten - moegliche Kandidaten fuer SEO-Optimierung oder eine Ueberpruefung, ob sie noch benoetigt werden.</p>
+            <f:render partial="PageRankingList" arguments="{pages: lowTrafficPages, emptyText: 'Keine Daten vorhanden.'}" />
+        </f:then>
+        <f:else>
+            <h2>Aufrufe der letzten {days} Tage (Seite {pageId})</h2>
+            <p>Gesamt: {totalPageviews} Pageviews, {totalUniqueVisitors} Unique Visitors</p>
+            <table class="table table-striped">
+                <thead>
                     <tr>
-                        <td><f:if condition="{row.label}"><f:then>{row.label}</f:then><f:else>Seite gesamt</f:else></f:if></td>
-                        <td>{row.pageviews}</td>
-                        <td>{row.unique_visitors}</td>
+                        <th>Inhalt</th>
+                        <th>Pageviews</th>
+                        <th>Unique Visitors</th>
                     </tr>
-                </f:for>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <f:for each="{rows}" as="row">
+                        <tr>
+                            <td><f:if condition="{row.label}"><f:then>{row.label}</f:then><f:else>Seite gesamt</f:else></f:if></td>
+                            <td>{row.pageviews}</td>
+                            <td>{row.unique_visitors}</td>
+                        </tr>
+                    </f:for>
+                </tbody>
+            </table>
 
-        <p>Sessions gestartet auf dieser Seite: {bounceStats.sessions}, davon Bounces: {bounceStats.bounces} ({bounceStats.rate}%).</p>
+            <p>Sessions gestartet auf dieser Seite: {bounceStats.sessions}, davon Bounces: {bounceStats.bounces} ({bounceStats.rate}%).</p>
 
-        <h3>Pageviews-Verlauf</h3>
-        <div style="height: 300px;">
-            <canvas
-                data-analytics-chart='1'
-                data-chart-type='line'
-                data-chart-label='Pageviews'
-                data-chart-colors='["#6a5acd"]'
-                data-chart-dict='{pageviewsSeries -> f:format.json()}'
-            ></canvas>
-        </div>
+            <h3>Pageviews-Verlauf</h3>
+            <div style="height: 300px;">
+                <canvas
+                    data-analytics-chart='1'
+                    data-chart-type='line'
+                    data-chart-label='Pageviews'
+                    data-chart-colors='["#6a5acd"]'
+                    data-chart-dict='{pageviewsSeries -> f:format.json()}'
+                ></canvas>
+            </div>
 
-        <div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px;">
-            <div style="flex: 1 1 280px; min-width: 240px;">
-                <h3>Geräte</h3>
-                <div style="height: 250px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='doughnut'
-                        data-chart-label='Geraete'
-                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69"]'
-                        data-chart-dict='{deviceBreakdown -> f:format.json()}'
-                    ></canvas>
+            <div style="display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px;">
+                <div style="flex: 1 1 280px; min-width: 240px;">
+                    <h3>Geräte</h3>
+                    <div style="height: 250px;">
+                        <canvas
+                            data-analytics-chart='1'
+                            data-chart-type='doughnut'
+                            data-chart-label='Geraete'
+                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69"]'
+                            data-chart-dict='{deviceBreakdown -> f:format.json()}'
+                        ></canvas>
+                    </div>
+                </div>
+
+                <div style="flex: 1 1 280px; min-width: 240px;">
+                    <h3>Browser</h3>
+                    <div style="height: 250px;">
+                        <canvas
+                            data-analytics-chart='1'
+                            data-chart-type='doughnut'
+                            data-chart-label='Browser'
+                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9","#dc143c","#4682b4","#9370db","#3cb371","#cd853f"]'
+                            data-chart-dict='{browserBreakdown -> f:format.json()}'
+                        ></canvas>
+                    </div>
+                </div>
+
+                <div style="flex: 1 1 280px; min-width: 240px;">
+                    <h3>Referrer</h3>
+                    <div style="height: 250px;">
+                        <canvas
+                            data-analytics-chart='1'
+                            data-chart-type='doughnut'
+                            data-chart-label='Referrer'
+                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
+                            data-chart-dict='{referrerTypeBreakdown -> f:format.json()}'
+                        ></canvas>
+                    </div>
+                </div>
+
+                <div style="flex: 1 1 280px; min-width: 240px;">
+                    <h3>Bot vs. Mensch</h3>
+                    <div style="height: 250px;">
+                        <canvas
+                            data-analytics-chart='1'
+                            data-chart-type='doughnut'
+                            data-chart-label='Bot vs. Mensch'
+                            data-chart-colors='["#6a5acd","#dc143c"]'
+                            data-chart-dict='{trafficTypeBreakdown -> f:format.json()}'
+                        ></canvas>
+                    </div>
+                </div>
+
+                <div style="flex: 1 1 280px; min-width: 240px;">
+                    <h3>Sprache</h3>
+                    <div style="height: 250px;">
+                        <canvas
+                            data-analytics-chart='1'
+                            data-chart-type='doughnut'
+                            data-chart-label='Sprache'
+                            data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
+                            data-chart-dict='{languageBreakdown -> f:format.json()}'
+                        ></canvas>
+                    </div>
+                </div>
+
+                <div style="flex: 1 1 280px; min-width: 240px;">
+                    <h3>Neu vs. Wiederkehrend</h3>
+                    <div style="height: 250px;">
+                        <canvas
+                            data-analytics-chart='1'
+                            data-chart-type='doughnut'
+                            data-chart-label='Neu vs. Wiederkehrend'
+                            data-chart-colors='["#6a5acd","#20b2aa"]'
+                            data-chart-dict='{visitorTypeBreakdown -> f:format.json()}'
+                        ></canvas>
+                    </div>
                 </div>
             </div>
 
-            <div style="flex: 1 1 280px; min-width: 240px;">
-                <h3>Browser</h3>
-                <div style="height: 250px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='doughnut'
-                        data-chart-label='Browser'
-                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9","#dc143c","#4682b4","#9370db","#3cb371","#cd853f"]'
-                        data-chart-dict='{browserBreakdown -> f:format.json()}'
-                    ></canvas>
-                </div>
-            </div>
+            <h4>Top-Referrer-Domains</h4>
+            <table class="table table-striped">
+                <tbody>
+                    <f:for each="{topReferrerHosts}" as="referrer">
+                        <tr><td>{referrer.referrer_host}</td><td>{referrer.hits}</td></tr>
+                    </f:for>
+                </tbody>
+            </table>
 
-            <div style="flex: 1 1 280px; min-width: 240px;">
-                <h3>Referrer</h3>
-                <div style="height: 250px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='doughnut'
-                        data-chart-label='Referrer'
-                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
-                        data-chart-dict='{referrerTypeBreakdown -> f:format.json()}'
-                    ></canvas>
-                </div>
-            </div>
+            <h3>Google Search Console</h3>
+            <p>
+                Klicks: {searchConsoleSummary.clicks}, Impressionen: {searchConsoleSummary.impressions},
+                CTR: <f:format.number decimals="2">{searchConsoleSummary.ctr}</f:format.number>,
+                Durchschnittliche Position: <f:format.number decimals="1">{searchConsoleSummary.position}</f:format.number>
+            </p>
+            <p>GSC-Klicks vs. organische Pageviews: {searchConsoleSummary.clicks} / {organicPageviews}</p>
 
-            <div style="flex: 1 1 280px; min-width: 240px;">
-                <h3>Bot vs. Mensch</h3>
-                <div style="height: 250px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='doughnut'
-                        data-chart-label='Bot vs. Mensch'
-                        data-chart-colors='["#6a5acd","#dc143c"]'
-                        data-chart-dict='{trafficTypeBreakdown -> f:format.json()}'
-                    ></canvas>
-                </div>
-            </div>
-
-            <div style="flex: 1 1 280px; min-width: 240px;">
-                <h3>Sprache</h3>
-                <div style="height: 250px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='doughnut'
-                        data-chart-label='Sprache'
-                        data-chart-colors='["#6a5acd","#20b2aa","#ff8c69","#ffd700","#a9a9a9"]'
-                        data-chart-dict='{languageBreakdown -> f:format.json()}'
-                    ></canvas>
-                </div>
-            </div>
-
-            <div style="flex: 1 1 280px; min-width: 240px;">
-                <h3>Neu vs. Wiederkehrend</h3>
-                <div style="height: 250px;">
-                    <canvas
-                        data-analytics-chart='1'
-                        data-chart-type='doughnut'
-                        data-chart-label='Neu vs. Wiederkehrend'
-                        data-chart-colors='["#6a5acd","#20b2aa"]'
-                        data-chart-dict='{visitorTypeBreakdown -> f:format.json()}'
-                    ></canvas>
-                </div>
-            </div>
-        </div>
-
-        <h4>Top-Referrer-Domains</h4>
-        <table class="table table-striped">
-            <tbody>
-                <f:for each="{topReferrerHosts}" as="referrer">
-                    <tr><td>{referrer.referrer_host}</td><td>{referrer.hits}</td></tr>
-                </f:for>
-            </tbody>
-        </table>
-
-        <h3>Google Search Console</h3>
-        <p>
-            Klicks: {searchConsoleSummary.clicks}, Impressionen: {searchConsoleSummary.impressions},
-            CTR: <f:format.number decimals="2">{searchConsoleSummary.ctr}</f:format.number>,
-            Durchschnittliche Position: <f:format.number decimals="1">{searchConsoleSummary.position}</f:format.number>
-        </p>
-        <p>GSC-Klicks vs. organische Pageviews: {searchConsoleSummary.clicks} / {organicPageviews}</p>
-
-        <h4>Top-Suchanfragen</h4>
-        <table class="table table-striped">
-            <thead>
-                <tr>
-                    <th>Suchanfrage</th>
-                    <th>Klicks</th>
-                    <th>Impressionen</th>
-                    <th>CTR</th>
-                    <th>Position</th>
-                </tr>
-            </thead>
-            <tbody>
-                <f:for each="{topSearchQueries}" as="searchQuery">
+            <h4>Top-Suchanfragen</h4>
+            <table class="table table-striped">
+                <thead>
                     <tr>
-                        <td>{searchQuery.query}</td>
-                        <td>{searchQuery.clicks}</td>
-                        <td>{searchQuery.impressions}</td>
-                        <td><f:format.number decimals="2">{searchQuery.ctr}</f:format.number></td>
-                        <td><f:format.number decimals="1">{searchQuery.position}</f:format.number></td>
+                        <th>Suchanfrage</th>
+                        <th>Klicks</th>
+                        <th>Impressionen</th>
+                        <th>CTR</th>
+                        <th>Position</th>
                     </tr>
-                </f:for>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <f:for each="{topSearchQueries}" as="searchQuery">
+                        <tr>
+                            <td>{searchQuery.query}</td>
+                            <td>{searchQuery.clicks}</td>
+                            <td>{searchQuery.impressions}</td>
+                            <td><f:format.number decimals="2">{searchQuery.ctr}</f:format.number></td>
+                            <td><f:format.number decimals="1">{searchQuery.position}</f:format.number></td>
+                        </tr>
+                    </f:for>
+                </tbody>
+            </table>
 
-        <h3>Unterseiten</h3>
-        <f:render partial="PageRankingList" arguments="{pages: subpages, emptyText: 'Diese Seite hat keine Unterseiten.'}" />
+            <h3>Unterseiten</h3>
+            <f:render partial="PageRankingList" arguments="{pages: subpages, emptyText: 'Diese Seite hat keine Unterseiten.'}" />
 
-        <h3>Nächste Seiten (Top 10)</h3>
-        <p>Wohin Besucher von dieser Seite aus als nächstes navigieren (aggregiert, anonym - keine Einzel-Besucher-Verfolgung).</p>
-        <f:render partial="PageRankingList" arguments="{pages: nextPages, emptyText: 'Keine weiteren Seitenaufrufe im Zeitraum.'}" />
-    </f:else>
-</f:if>
+            <h3>Nächste Seiten (Top 10)</h3>
+            <p>Wohin Besucher von dieser Seite aus als nächstes navigieren (aggregiert, anonym - keine Einzel-Besucher-Verfolgung).</p>
+            <f:render partial="PageRankingList" arguments="{pages: nextPages, emptyText: 'Keine weiteren Seitenaufrufe im Zeitraum.'}" />
+        </f:else>
+    </f:if>
+</f:section>
 </html>

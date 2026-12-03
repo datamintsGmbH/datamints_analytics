@@ -4,55 +4,50 @@ declare(strict_types=1);
 
 namespace Datamints\Analytics\Dashboard;
 
-use TYPO3\CMS\Core\Utility\GeneralUtility;
+use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Backend\View\BackendViewFactory;
 use TYPO3\CMS\Dashboard\Widgets\AdditionalCssInterface;
+use TYPO3\CMS\Dashboard\Widgets\RequestAwareWidgetInterface;
 use TYPO3\CMS\Dashboard\Widgets\WidgetConfigurationInterface;
 use TYPO3\CMS\Dashboard\Widgets\WidgetInterface;
-use TYPO3\CMS\Fluid\View\StandaloneView;
 
 /**
  * Custom widget (not TYPO3 core's generic ListWidget) for the same reason as
  * TopPagesWidget: real markup for a ranked list with multiple columns, which
  * core's ListWidget template (plain escaped `<li>{item}</li>`) can't render.
  */
-class SearchConsoleOpportunitiesWidget implements WidgetInterface, AdditionalCssInterface
+class SearchConsoleOpportunitiesWidget implements WidgetInterface, RequestAwareWidgetInterface, AdditionalCssInterface
 {
-    /**
-     * @var WidgetConfigurationInterface
-     */
-    private $configuration;
+    private ServerRequestInterface $request;
 
-    /**
-     * @var SearchConsoleOpportunityListDataProviderInterface
-     */
-    private $dataProvider;
+    public function __construct(
+        private readonly WidgetConfigurationInterface $configuration,
+        private readonly SearchConsoleOpportunityListDataProviderInterface $dataProvider,
+        private readonly BackendViewFactory $backendViewFactory,
+        private readonly array $options = [],
+    ) {}
 
-    /**
-     * @var StandaloneView
-     */
-    private $view;
-
-    public function __construct(WidgetConfigurationInterface $configuration, SearchConsoleOpportunityListDataProviderInterface $dataProvider)
+    public function setRequest(ServerRequestInterface $request): void
     {
-        $this->configuration = $configuration;
-        $this->dataProvider = $dataProvider;
-        $this->view = GeneralUtility::makeInstance(StandaloneView::class);
-        $this->view->setTemplatePathAndFilename(
-            GeneralUtility::getFileAbsFileName('EXT:datamints_analytics/Resources/Private/Templates/Widget/SearchConsoleOpportunities.html')
-        );
-        $this->view->setLayoutRootPaths([
-            GeneralUtility::getFileAbsFileName('EXT:dashboard/Resources/Private/Layouts/'),
-        ]);
+        $this->request = $request;
     }
 
     public function renderWidgetContent(): string
     {
-        $this->view->assignMultiple([
+        // typo3/cms-dashboard provides the Widget/Widget layout, this package the
+        // template and the PageRankingList partial.
+        $view = $this->backendViewFactory->create($this->request, ['typo3/cms-dashboard', 'datamints/analytics']);
+        $view->assignMultiple([
             'opportunities' => $this->dataProvider->getOpportunities(),
             'configuration' => $this->configuration,
         ]);
 
-        return $this->view->render();
+        return $view->render('Widget/SearchConsoleOpportunities');
+    }
+
+    public function getOptions(): array
+    {
+        return $this->options;
     }
 
     public function getCssFiles(): array

@@ -10,6 +10,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
@@ -67,7 +68,7 @@ class GenerateFakeDataCommand extends Command
         $rows = $queryBuilder
             ->select('uid', 'slug')
             ->from('pages')
-            ->where($queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pageIds, \Doctrine\DBAL\Connection::PARAM_INT_ARRAY)))
+            ->where($queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pageIds, Connection::PARAM_INT_ARRAY)))
             ->executeQuery()
             ->fetchAllAssociative();
 
