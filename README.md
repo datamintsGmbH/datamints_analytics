@@ -84,7 +84,7 @@ Details, including the installation from the TER: [Installation](Documentation/I
 | Extension key | `datamints_analytics` |
 | Composer name | `datamints/analytics` |
 
-Version 1.x for TYPO3 11.5 is maintained on the `main` branch.
+Version 1.x for TYPO3 11.5 is maintained on the [`1.x` branch](https://github.com/datamintsGmbH/datamints_analytics/tree/1.x).
 
 The backend module and the widgets are currently available in **German** only.
 
