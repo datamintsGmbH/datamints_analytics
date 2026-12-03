@@ -109,6 +109,35 @@ class SearchConsoleRepositoryTest extends FunctionalTestCase
         self::assertSame(2, (int)$pageRows[0]['clicks']);
     }
 
+    public function testClearQueryDayDeletesAllRowsForDayRegardlessOfPageId(): void
+    {
+        $repo = new SearchConsoleRepository();
+        $repo->replaceQueryDay(self::DAY, 'hut', 0, ['trachtenmarkt' => ['clicks' => 5, 'impressions' => 50, 'positionSum' => 25.0]]);
+        $repo->replaceQueryDay(self::DAY, 'hut', 5, ['trachtenmarkt' => ['clicks' => 1, 'impressions' => 10, 'positionSum' => 45.0]]);
+        $repo->replaceQueryDay(self::DAY, 'hut', 7, ['other' => ['clicks' => 2, 'impressions' => 20, 'positionSum' => 20.0]]);
+
+        $repo->clearQueryDay(self::DAY, 'hut');
+
+        $rows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query')
+            ->select(['*'], 'tx_analytics_gsc_query', ['day' => self::DAY, 'site_identifier' => 'hut'])->fetchAllAssociative();
+        self::assertCount(0, $rows, 'clearQueryDay must delete page-scoped AND page_id = 0 rows alike - it has no page_id predicate');
+    }
+
+    public function testClearQueryDayDoesNotTouchOtherSitesOrDays(): void
+    {
+        $repo = new SearchConsoleRepository();
+        $repo->replaceQueryDay(self::DAY, 'hut', 5, ['trachtenmarkt' => ['clicks' => 1, 'impressions' => 10, 'positionSum' => 45.0]]);
+        $repo->replaceQueryDay(self::DAY, 'other-site', 5, ['trachtenmarkt' => ['clicks' => 9, 'impressions' => 90, 'positionSum' => 9.0]]);
+        $repo->replaceQueryDay(self::DAY + 86400, 'hut', 5, ['trachtenmarkt' => ['clicks' => 7, 'impressions' => 70, 'positionSum' => 7.0]]);
+
+        $repo->clearQueryDay(self::DAY, 'hut');
+
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query');
+        self::assertCount(0, $connection->select(['*'], 'tx_analytics_gsc_query', ['day' => self::DAY, 'site_identifier' => 'hut'])->fetchAllAssociative());
+        self::assertCount(1, $connection->select(['*'], 'tx_analytics_gsc_query', ['day' => self::DAY, 'site_identifier' => 'other-site'])->fetchAllAssociative());
+        self::assertCount(1, $connection->select(['*'], 'tx_analytics_gsc_query', ['day' => self::DAY + 86400, 'site_identifier' => 'hut'])->fetchAllAssociative());
+    }
+
     public function testCacheUrlMappingRoundTripsThroughFindCachedUrlMapping(): void
     {
         $repo = new SearchConsoleRepository();

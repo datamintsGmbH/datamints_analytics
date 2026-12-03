@@ -32,7 +32,7 @@ class SearchConsoleSyncTask extends AbstractTask
         $importService = GeneralUtility::makeInstance(SearchConsoleImportService::class);
         $siteFinder = GeneralUtility::makeInstance(SiteFinder::class);
 
-        $endDate = new \DateTimeImmutable('today');
+        $endDate = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
         $startDate = $endDate->modify('-' . self::RESYNC_WINDOW_DAYS . ' days');
 
         // $useCache=false: this is a once-a-day background task, not a

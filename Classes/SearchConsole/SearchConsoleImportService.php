@@ -24,13 +24,40 @@ use TYPO3\CMS\Core\Site\Entity\SiteInterface;
  * URLs are resolved to TYPO3 page IDs through SearchConsoleRepository's
  * cache first; SearchConsoleUrlResolver (an expensive, real routing match)
  * is only invoked on a cache miss, and the result is written back to the
- * cache immediately.
+ * cache immediately. A cached page_id = 0 ("no page found at the time")
+ * is never trusted though - it is retried via the router on every import,
+ * since that outcome can become stale (a deleted page restored, or
+ * re-slugged to match) while a successful mapping to a real page cannot.
+ * An in-memory map additionally memoizes this per URL for the lifetime of
+ * one importRange() call, so a URL repeated across many rows (e.g. the
+ * same page across the page-query call) is only resolved once per run
+ * instead of hitting the cache table - let alone the router - on every
+ * single row.
+ *
+ * Day-bucketed writes (replaceSiteDay/replacePageDay/replaceQueryDay) are
+ * driven off the full enumerated [$startDate, $endDate] day list, not off
+ * whatever dates happen to appear in the rows an API call returned - a
+ * day with zero rows in some call must still clear that day's stale rows
+ * via an empty-array replace*Day() call, or a day that drops out of one
+ * call (while still present in another) would leave previously written
+ * rows for it there forever.
  */
 class SearchConsoleImportService
 {
     private const DEFAULT_ROW_LIMIT = 25000;
     private const SITE_WIDE_QUERY_ROW_LIMIT = 100;
     private const SITE_WIDE_PAGE_ID = 0;
+
+    /**
+     * Per-run memo of URL -> resolved page ID, keyed on
+     * "$siteIdentifier\0$url". Scoped to this service instance's
+     * lifetime (one instance per importRange() call, per the existing
+     * design) - no cross-call persistence needed, that's what
+     * SearchConsoleRepository's DB-backed URL cache is for.
+     *
+     * @var array<string, int>
+     */
+    private array $resolvedUrls = [];
 
     public function __construct(
         private readonly SearchConsoleClientInterface $client,
@@ -42,14 +69,18 @@ class SearchConsoleImportService
     public function importRange(SiteInterface $site, string $siteUrl, string $startDate, string $endDate): void
     {
         $siteIdentifier = $site->getIdentifier();
+        $dates = $this->enumerateDates($startDate, $endDate);
 
-        $this->importSiteDeviceRows($siteUrl, $startDate, $endDate, $siteIdentifier);
-        $this->importPageRows($site, $siteUrl, $startDate, $endDate, $siteIdentifier);
-        $this->importPageQueryRows($site, $siteUrl, $startDate, $endDate, $siteIdentifier);
-        $this->importSiteWideQueryRows($siteUrl, $startDate, $endDate, $siteIdentifier);
+        $this->importSiteDeviceRows($siteUrl, $startDate, $endDate, $siteIdentifier, $dates);
+        $this->importPageRows($site, $siteUrl, $startDate, $endDate, $siteIdentifier, $dates);
+        $this->importPageQueryRows($site, $siteUrl, $startDate, $endDate, $siteIdentifier, $dates);
+        $this->importSiteWideQueryRows($siteUrl, $startDate, $endDate, $siteIdentifier, $dates);
     }
 
-    private function importSiteDeviceRows(string $siteUrl, string $startDate, string $endDate, string $siteIdentifier): void
+    /**
+     * @param string[] $dates Y-m-d date strings, see enumerateDates().
+     */
+    private function importSiteDeviceRows(string $siteUrl, string $startDate, string $endDate, string $siteIdentifier, array $dates): void
     {
         $rows = $this->fetchAllRows($siteUrl, $startDate, $endDate, ['date', 'device'], self::DEFAULT_ROW_LIMIT);
 
@@ -58,12 +89,15 @@ class SearchConsoleImportService
             static fn (array $row): string => strtolower($row['keys'][1])
         );
 
-        foreach ($byDateAndDevice as $date => $rowsByDevice) {
-            $this->repository->replaceSiteDay($this->dayFromDateString($date), $siteIdentifier, $rowsByDevice);
+        foreach ($dates as $date) {
+            $this->repository->replaceSiteDay($this->dayFromDateString($date), $siteIdentifier, $byDateAndDevice[$date] ?? []);
         }
     }
 
-    private function importPageRows(SiteInterface $site, string $siteUrl, string $startDate, string $endDate, string $siteIdentifier): void
+    /**
+     * @param string[] $dates Y-m-d date strings, see enumerateDates().
+     */
+    private function importPageRows(SiteInterface $site, string $siteUrl, string $startDate, string $endDate, string $siteIdentifier, array $dates): void
     {
         $rows = $this->fetchAllRows($siteUrl, $startDate, $endDate, ['date', 'page'], self::DEFAULT_ROW_LIMIT);
 
@@ -72,12 +106,15 @@ class SearchConsoleImportService
             fn (array $row): int => $this->resolvePageId($site, $siteIdentifier, $row['keys'][1])
         );
 
-        foreach ($byDateAndPageId as $date => $rowsByPageId) {
-            $this->repository->replacePageDay($this->dayFromDateString($date), $siteIdentifier, $rowsByPageId);
+        foreach ($dates as $date) {
+            $this->repository->replacePageDay($this->dayFromDateString($date), $siteIdentifier, $byDateAndPageId[$date] ?? []);
         }
     }
 
-    private function importPageQueryRows(SiteInterface $site, string $siteUrl, string $startDate, string $endDate, string $siteIdentifier): void
+    /**
+     * @param string[] $dates Y-m-d date strings, see enumerateDates().
+     */
+    private function importPageQueryRows(SiteInterface $site, string $siteUrl, string $startDate, string $endDate, string $siteIdentifier, array $dates): void
     {
         $rows = $this->fetchAllRows($siteUrl, $startDate, $endDate, ['date', 'page', 'query'], self::DEFAULT_ROW_LIMIT);
 
@@ -92,14 +129,31 @@ class SearchConsoleImportService
             $this->accumulate($byDateAndPageAndQuery[$date][$pageId][$query], $row);
         }
 
-        foreach ($byDateAndPageAndQuery as $date => $rowsByPageId) {
-            foreach ($rowsByPageId as $pageId => $rowsByQuery) {
-                $this->repository->replaceQueryDay($this->dayFromDateString($date), $siteIdentifier, (int)$pageId, $rowsByQuery);
+        foreach ($dates as $date) {
+            $day = $this->dayFromDateString($date);
+
+            // Clear EVERY page-scoped row for this day first, including
+            // any stale page_id = 0 rows left over from a previous import
+            // of this day - a page that drops out of this call entirely
+            // (while still appearing in the plain ['date','page'] totals
+            // call, since Google's privacy filter can omit rare queries)
+            // would otherwise never have its old per-query rows cleared,
+            // because the per-page loop below only touches pages that
+            // actually have rows for this date. Any page_id = 0 rows this
+            // clears are rewritten right after this method returns, by
+            // importSiteWideQueryRows() - see importRange()'s call order.
+            $this->repository->clearQueryDay($day, $siteIdentifier);
+
+            foreach ($byDateAndPageAndQuery[$date] ?? [] as $pageId => $rowsByQuery) {
+                $this->repository->replaceQueryDay($day, $siteIdentifier, (int)$pageId, $rowsByQuery);
             }
         }
     }
 
-    private function importSiteWideQueryRows(string $siteUrl, string $startDate, string $endDate, string $siteIdentifier): void
+    /**
+     * @param string[] $dates Y-m-d date strings, see enumerateDates().
+     */
+    private function importSiteWideQueryRows(string $siteUrl, string $startDate, string $endDate, string $siteIdentifier, array $dates): void
     {
         $rows = $this->fetchAllRows($siteUrl, $startDate, $endDate, ['date', 'query'], self::SITE_WIDE_QUERY_ROW_LIMIT);
 
@@ -108,9 +162,29 @@ class SearchConsoleImportService
             static fn (array $row): string => $row['keys'][1]
         );
 
-        foreach ($byDateAndQuery as $date => $rowsByQuery) {
-            $this->repository->replaceQueryDay($this->dayFromDateString($date), $siteIdentifier, self::SITE_WIDE_PAGE_ID, $rowsByQuery);
+        foreach ($dates as $date) {
+            $this->repository->replaceQueryDay($this->dayFromDateString($date), $siteIdentifier, self::SITE_WIDE_PAGE_ID, $byDateAndQuery[$date] ?? []);
         }
+    }
+
+    /**
+     * Every day in [$startDate, $endDate], inclusive on both ends (the
+     * GSC Search Analytics API's own startDate/endDate semantics).
+     *
+     * @return string[] Y-m-d date strings.
+     */
+    private function enumerateDates(string $startDate, string $endDate): array
+    {
+        $cursor = new \DateTimeImmutable($startDate, new \DateTimeZone('UTC'));
+        $end = new \DateTimeImmutable($endDate, new \DateTimeZone('UTC'));
+
+        $dates = [];
+        while ($cursor <= $end) {
+            $dates[] = $cursor->format('Y-m-d');
+            $cursor = $cursor->modify('+1 day');
+        }
+
+        return $dates;
     }
 
     /**
@@ -186,14 +260,42 @@ class SearchConsoleImportService
     }
 
     /**
-     * Checks the repository's URL cache first; only falls back to a real
-     * routing resolution on a cache miss, and immediately writes that
-     * result back to the cache.
+     * Resolves a URL to a page ID, consulting (in order) this run's
+     * in-memory memo, then the repository's DB-backed cache, then - only
+     * on a genuine miss - the real router. See the class docblock for why
+     * each layer exists.
      */
     private function resolvePageId(SiteInterface $site, string $siteIdentifier, string $url): int
     {
+        $memoKey = $siteIdentifier . "\0" . $url;
+
+        if (isset($this->resolvedUrls[$memoKey])) {
+            return $this->resolvedUrls[$memoKey];
+        }
+
+        $pageId = $this->resolveAndCachePageId($site, $siteIdentifier, $url);
+        $this->resolvedUrls[$memoKey] = $pageId;
+
+        return $pageId;
+    }
+
+    /**
+     * Checks the repository's URL cache first; only falls back to a real
+     * routing resolution on a cache miss, and immediately writes that
+     * result back to the cache.
+     *
+     * A cached page_id = 0 does NOT count as a hit: it means "no page
+     * found at the time", which can go stale (the page was deleted and
+     * later restored, or re-slugged to match) in a way a cached mapping
+     * to a real page never does - a real page's ID is stable. Re-checking
+     * it on every import is cheap (the router runs regardless of the old
+     * result) and is the only way a URL stuck at 0 ever has a chance to
+     * reattach to a real page later.
+     */
+    private function resolveAndCachePageId(SiteInterface $site, string $siteIdentifier, string $url): int
+    {
         $cached = $this->repository->findCachedUrlMapping($siteIdentifier, $url);
-        if ($cached !== null) {
+        if ($cached !== null && $cached['pageId'] !== self::SITE_WIDE_PAGE_ID) {
             return $cached['pageId'];
         }
 

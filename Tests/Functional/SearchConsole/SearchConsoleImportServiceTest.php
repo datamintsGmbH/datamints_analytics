@@ -211,4 +211,114 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
             array_filter($calls, static fn (array $call): bool => $call[0] === ['date', 'query'])
         )));
     }
+
+    /**
+     * @test
+     *
+     * Final-whole-branch-review finding 1: a page that still appears in
+     * the ['date','page'] totals call but drops out of the
+     * ['date','page','query'] call entirely (Google's privacy filter can
+     * omit rare queries) must have its stale per-page query rows from a
+     * PREVIOUS import of that same day cleared - not left behind forever.
+     */
+    public function importRangeClearsStalePageQueryRowsWhenAPageDropsOutOfThePageQueryCall(): void
+    {
+        $site = $this->getSite();
+        $date = '2026-11-02';
+
+        $firstClient = $this->createMock(SearchConsoleClientInterface::class);
+        $firstClient->method('query')->willReturnMap([
+            [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
+            [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
+                [['keys' => [$date, 'https://www.hut-weilheim.de/ueber-uns'], 'clicks' => 5.0, 'impressions' => 50.0, 'position' => 3.2]]],
+            [self::SITE_URL, $date, $date, ['date', 'page', 'query'], 25000, 0,
+                [['keys' => [$date, 'https://www.hut-weilheim.de/ueber-uns', 'hut weilheim'], 'clicks' => 5.0, 'impressions' => 50.0, 'position' => 3.2]]],
+            [self::SITE_URL, $date, $date, ['date', 'query'], 100, 0, []],
+        ]);
+
+        $firstImport = new SearchConsoleImportService($firstClient, $this->buildResolver(), new SearchConsoleRepository());
+        $firstImport->importRange($site, self::SITE_URL, $date, $date);
+
+        $queryRowsAfterFirstImport = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query')
+            ->select(['*'], 'tx_analytics_gsc_query', ['page_id' => self::UEBER_UNS_PAGE_ID])->fetchAllAssociative();
+        self::assertCount(1, $queryRowsAfterFirstImport, 'precondition: the first import must have written the page-scoped query row');
+
+        // Second import of the SAME day: the page still has totals, but
+        // the page-query call now returns nothing for it at all.
+        $secondClient = $this->createMock(SearchConsoleClientInterface::class);
+        $secondClient->method('query')->willReturnMap([
+            [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
+            [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
+                [['keys' => [$date, 'https://www.hut-weilheim.de/ueber-uns'], 'clicks' => 5.0, 'impressions' => 50.0, 'position' => 3.2]]],
+            [self::SITE_URL, $date, $date, ['date', 'page', 'query'], 25000, 0, []],
+            [self::SITE_URL, $date, $date, ['date', 'query'], 100, 0, []],
+        ]);
+
+        $secondImport = new SearchConsoleImportService($secondClient, $this->buildResolver(), new SearchConsoleRepository());
+        $secondImport->importRange($site, self::SITE_URL, $date, $date);
+
+        $queryRowsAfterSecondImport = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query')
+            ->select(['*'], 'tx_analytics_gsc_query', ['page_id' => self::UEBER_UNS_PAGE_ID])->fetchAllAssociative();
+        self::assertCount(0, $queryRowsAfterSecondImport, 'stale query rows for the page that dropped out of the page-query call must be cleared');
+
+        // The page's own totals must still reflect the second import -
+        // this finding is about the query table only.
+        $pageRows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page')
+            ->select(['*'], 'tx_analytics_gsc_page', ['page_id' => self::UEBER_UNS_PAGE_ID])->fetchAllAssociative();
+        self::assertCount(1, $pageRows);
+    }
+
+    /**
+     * @test
+     *
+     * Final-whole-branch-review finding 3: a URL cached with page_id = 0
+     * (no page found at the time) must not stay stuck there forever - if
+     * a matching page now exists, the next import must pick it up instead
+     * of trusting the stale cached 0.
+     */
+    public function importRangeRetriesACachedZeroPageIdMappingAndPicksUpANewlyCreatedPage(): void
+    {
+        $site = $this->getSite();
+        $date = '2026-11-03';
+        $url = 'https://www.hut-weilheim.de/neu';
+        $newPageId = 3;
+
+        $repository = new SearchConsoleRepository();
+        // Simulate a previous import that ran before this page existed:
+        // the URL resolved to "no page" and that got cached.
+        $repository->cacheUrlMapping(self::SITE_IDENTIFIER, $url, 0, null, null);
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', [
+            'uid' => $newPageId,
+            'pid' => self::ROOT_PAGE_ID,
+            'doktype' => 1,
+            'title' => 'Neu',
+            'slug' => '/neu',
+        ]);
+
+        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client->method('query')->willReturnMap([
+            [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
+            [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
+                [['keys' => [$date, $url], 'clicks' => 3.0, 'impressions' => 30.0, 'position' => 2.0]]],
+            [self::SITE_URL, $date, $date, ['date', 'page', 'query'], 25000, 0, []],
+            [self::SITE_URL, $date, $date, ['date', 'query'], 100, 0, []],
+        ]);
+
+        $service = new SearchConsoleImportService($client, $this->buildResolver(), $repository);
+        $service->importRange($site, self::SITE_URL, $date, $date);
+
+        $pageRows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page')
+            ->select(['*'], 'tx_analytics_gsc_page', ['day' => (new \DateTimeImmutable($date, new \DateTimeZone('UTC')))->getTimestamp()])
+            ->fetchAllAssociative();
+        self::assertCount(1, $pageRows);
+        self::assertSame($newPageId, (int)$pageRows[0]['page_id'], 'the stale page_id = 0 cache entry must not have blocked the retry');
+
+        self::assertSame(
+            ['pageId' => $newPageId, 'contentNamespace' => null, 'contentIdentifier' => null],
+            $repository->findCachedUrlMapping(self::SITE_IDENTIFIER, $url),
+            'the cache itself must have been overwritten with the resolved page id'
+        );
+    }
 }
