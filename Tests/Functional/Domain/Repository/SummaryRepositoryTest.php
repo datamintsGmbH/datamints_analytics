@@ -387,4 +387,105 @@ class SummaryRepositoryTest extends FunctionalTestCase
     {
         self::assertSame([], $this->subject->getTopSearchQueriesForPage(999999, 7, 10));
     }
+
+    /**
+     * @test
+     */
+    public function getSearchConsoleDailySeriesForSitesSumsAcrossDeviceTypes(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_site');
+        $connection->insert('tx_analytics_gsc_site', [
+            'day' => $today, 'site_identifier' => 'main', 'device_type' => 'desktop',
+            'clicks' => 3, 'impressions' => 30, 'position_sum' => 60,
+        ]);
+        $connection->insert('tx_analytics_gsc_site', [
+            'day' => $today, 'site_identifier' => 'main', 'device_type' => 'mobile',
+            'clicks' => 2, 'impressions' => 20, 'position_sum' => 40,
+        ]);
+
+        $series = $this->subject->getSearchConsoleDailySeriesForSites(['main'], 7);
+
+        $key = (new \DateTimeImmutable('@' . $today))->format('Y-m-d');
+        self::assertSame(['clicks' => 5, 'impressions' => 50], $series[$key]);
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsoleDailySeriesForSitesReturnsEmptyArrayWithoutSites(): void
+    {
+        self::assertSame([], $this->subject->getSearchConsoleDailySeriesForSites([], 7));
+    }
+
+    /**
+     * @test
+     */
+    public function getTopSearchQueriesSiteWideOnlyReadsPageIdZeroRows(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_query');
+        $connection->insert('tx_analytics_gsc_query', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 0, 'query' => 'site wide query',
+            'clicks' => 10, 'impressions' => 100, 'position_sum' => 150,
+        ]);
+        // Per-page row for the same query text must not be counted here - it
+        // belongs to getTopSearchQueriesForPage(), not the site-wide method.
+        $connection->insert('tx_analytics_gsc_query', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 301, 'query' => 'site wide query',
+            'clicks' => 999, 'impressions' => 999, 'position_sum' => 999,
+        ]);
+
+        $queries = $this->subject->getTopSearchQueriesSiteWide(['main'], 7, 10);
+
+        self::assertCount(1, $queries);
+        self::assertSame('site wide query', $queries[0]['query']);
+        self::assertSame(10, $queries[0]['clicks']);
+        self::assertSame(100, $queries[0]['impressions']);
+        self::assertEqualsWithDelta(0.1, $queries[0]['ctr'], 0.001);
+        self::assertEqualsWithDelta(1.5, $queries[0]['position'], 0.001);
+    }
+
+    /**
+     * @test
+     */
+    public function getTopSearchQueriesSiteWideReturnsEmptyArrayWithoutSites(): void
+    {
+        self::assertSame([], $this->subject->getTopSearchQueriesSiteWide([], 7, 10));
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsolePageStatsSiteWideGroupsByPageIdAndComputesCtrAndPosition(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = $today - 86400;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        $connection->insert('tx_analytics_gsc_page', [
+            'day' => $today, 'site_identifier' => 'main', 'page_id' => 400,
+            'clicks' => 1, 'impressions' => 10, 'position_sum' => 20,
+        ]);
+        $connection->insert('tx_analytics_gsc_page', [
+            'day' => $yesterday, 'site_identifier' => 'main', 'page_id' => 400,
+            'clicks' => 3, 'impressions' => 30, 'position_sum' => 90,
+        ]);
+
+        $stats = $this->subject->getSearchConsolePageStatsSiteWide(['main'], 7);
+
+        self::assertCount(1, $stats);
+        self::assertSame(400, $stats[0]['page_id']);
+        self::assertSame(4, $stats[0]['clicks']);
+        self::assertSame(40, $stats[0]['impressions']);
+        self::assertEqualsWithDelta(0.1, $stats[0]['ctr'], 0.001);
+        self::assertEqualsWithDelta(2.75, $stats[0]['position'], 0.001);
+    }
+
+    /**
+     * @test
+     */
+    public function getSearchConsolePageStatsSiteWideReturnsEmptyArrayWithoutSites(): void
+    {
+        self::assertSame([], $this->subject->getSearchConsolePageStatsSiteWide([], 7));
+    }
 }

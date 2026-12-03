@@ -165,3 +165,45 @@ services:
         description: 'Browser-Verteilung der letzten 30 Tage ueber alle zugaenglichen Sites.'
         iconIdentifier: 'content-widget-chart-pie'
         height: 'medium'
+
+  Datamints\Analytics\Dashboard\SearchConsoleTrendChartWidget:
+    class: 'TYPO3\CMS\Dashboard\Widgets\BarChartWidget'
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\SearchConsoleTrendChartDataProvider'
+      $view: '@dashboard.views.widget'
+      $options: []
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsSearchConsoleTrend'
+        groupNames: 'analytics'
+        title: 'GSC: Klicks & Impressionen'
+        description: 'Verlauf der Google-Search-Console-Klicks und -Impressionen der letzten 28 Tage ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-chart-bar'
+        height: 'medium'
+        width: 'medium'
+
+  Datamints\Analytics\Dashboard\SearchConsoleQueryListWidget:
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\SearchConsoleTopQueriesDataProvider'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsSearchConsoleTopQueries'
+        groupNames: 'analytics'
+        title: 'GSC: Top-Suchbegriffe'
+        description: 'Die klickstaerksten Google-Search-Console-Suchbegriffe der letzten 28 Tage ueber alle zugaenglichen Sites.'
+        iconIdentifier: 'content-widget-chart-bar'
+        height: 'medium'
+        width: 'medium'
+
+  Datamints\Analytics\Dashboard\SearchConsoleOpportunitiesWidget:
+    arguments:
+      $dataProvider: '@Datamints\Analytics\Dashboard\SearchConsoleOpportunitiesDataProvider'
+    tags:
+      - name: dashboard.widget
+        identifier: 'datamintsAnalyticsSearchConsoleOpportunities'
+        groupNames: 'analytics'
+        title: 'GSC: Chancen'
+        description: 'Seiten mit vielen Impressionen, niedriger CTR und mittlerer Position (5-15) - Kandidaten fuer Snippet-Optimierung.'
+        iconIdentifier: 'content-widget-chart-bar'
+        height: 'medium'
+        width: 'medium'
