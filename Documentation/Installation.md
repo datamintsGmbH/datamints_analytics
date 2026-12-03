@@ -1,0 +1,68 @@
+# Installation
+
+[← Back to the README](../README.md)
+
+## Requirements
+
+- TYPO3 14.1 or later with the system extensions `backend`, `dashboard` and `scheduler`
+- PHP 8.2 or later; `ext-openssl` if you want to use the [Google Search Console](SearchConsole.md) import
+- `$GLOBALS['TYPO3_CONF_VARS']['SYS']['encryptionKey']` must be set – the salt for the visitor
+  hashes is derived from it (see [Privacy](Privacy.md))
+
+## 1. Install the extension
+
+**Composer mode** (recommended):
+
+```bash
+composer require datamints/analytics
+```
+
+If the package is not available from Packagist in your setup, add the GitHub repository first:
+
+```json
+"repositories": [
+    { "type": "vcs", "url": "https://github.com/datamintsGmbH/datamints_analytics.git" }
+]
+```
+
+**Classic mode**: install `datamints_analytics` from the TYPO3 Extension Repository (TER) in the
+*Admin Tools > Extensions* module.
+
+## 2. Create the database tables
+
+```bash
+vendor/bin/typo3 extension:setup
+```
+
+or *Admin Tools > Maintenance > Analyze Database Structure*.
+
+## 3. Enable tracking per site
+
+Tracking is **off by default** for every site. Enable it in `config/sites/<site>/config.yaml`:
+
+```yaml
+analytics:
+  enabled: true
+```
+
+All options are described in [Configuration](Configuration.md).
+
+## 4. Create the scheduler tasks
+
+In *Administration > Scheduler* create:
+
+| Task | Recommended interval | Purpose |
+|---|---|---|
+| **Analytics: Aggregation** | daily, at night | Condenses the raw hits into daily statistics and deletes expired raw data. **Required** – the module and the widgets only read aggregated data. |
+| **Analytics: Google Search Console Sync** | daily | Only if you use the [Search Console import](SearchConsole.md). |
+
+> Make sure the scheduler itself runs (`vendor/bin/typo3 scheduler:run` via cron). The aggregation
+> is idempotent: running it more than once a day does no harm.
+
+## 5. Check the result
+
+Open a few frontend pages **without** being logged in to the backend (backend users are not
+counted), run the aggregation task manually and open *Content > Analytics*.
+
+Testing with `curl`? Pass a browser user agent (`curl -A "Mozilla/5.0 …"`), otherwise the request
+is correctly classified as a bot.

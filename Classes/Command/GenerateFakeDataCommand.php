@@ -12,6 +12,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
@@ -94,10 +95,10 @@ class GenerateFakeDataCommand extends Command
             ->where(
                 $queryBuilder->expr()->eq('deleted', 0),
                 $queryBuilder->expr()->eq('hidden', 0),
-                $queryBuilder->expr()->in('doktype', [1, 4])
+                $queryBuilder->expr()->eq('doktype', 1)
             )
             ->orderBy('uid', 'ASC')
-            ->setMaxResults(10)
+            ->setMaxResults(30)
             ->executeQuery()
             ->fetchAllAssociative();
 
@@ -110,6 +111,14 @@ class GenerateFakeDataCommand extends Command
     }
 
     /**
+     * Simulates visits instead of isolated hits: a visitor lands on an entry
+     * page (earlier pages in the list are more popular), roughly half of them
+     * leave right away (bounce), the others click through 1-4 further pages
+     * with an internal referrer. Traffic follows a weekly rhythm (quieter
+     * weekends), grows slowly over the period and has occasional peak days,
+     * so trends, outlier markers, bounce rate, follow-up pages and the yearly
+     * report all have something to show. About 8 % of the hits are bots.
+     *
      * @param array<int, array{uid: int, slug: string}> $pages
      */
     private function insertFakeEvents(array $pages, string $siteIdentifier, int $days): int
@@ -117,50 +126,106 @@ class GenerateFakeDataCommand extends Command
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
         $userAgentPool = $this->userAgentPool();
         $referrerPool = $this->referrerPool();
-        $returningVisitorPool = $this->stableVisitorHashPool(20);
+        $returningVisitorPool = $this->stableVisitorHashPool(max(20, count($pages) * 15));
+        $internalHost = $this->resolveSiteHost($siteIdentifier);
+        $columns = [
+            'request_time', 'site_identifier', 'page_id', 'language_uid', 'url_path', 'visitor_hash',
+            'stable_visitor_hash', 'referrer_host', 'referrer_type', 'device_type', 'browser',
+            'content_namespace', 'content_identifier', 'is_bot',
+        ];
+
+        // Popularity weight per page: the first pages get most of the entries.
+        $weights = [];
+        foreach (array_keys($pages) as $index) {
+            $weights[$index] = 1 / ($index + 1);
+        }
+        $baseVisitorsPerDay = 40 + count($pages) * 8;
         $eventCount = 0;
 
-        foreach ($pages as $pageIndex => $page) {
-            // Earlier pages in the list get noticeably more traffic, so the
-            // Top-Pages ranking and share bars actually look meaningfully different.
-            $baseVisits = max(4, 70 - $pageIndex * 12);
+        for ($dayOffset = $days - 1; $dayOffset >= 0; $dayOffset--) {
+            $dayStart = (intdiv(time(), 86400) - $dayOffset) * 86400;
+            $weekday = (int)gmdate('N', $dayStart);
+            $factor = ($weekday >= 6 ? 0.6 : 1.0)
+                * (1 + 0.4 * (1 - $dayOffset / max(1, $days)))
+                * (random_int(85, 115) / 100);
+            if (random_int(1, 100) <= 2) {
+                $factor *= 2.5;
+            }
+            $visitorCount = (int)round($baseVisitorsPerDay * $factor);
+            $rows = [];
 
-            for ($dayOffset = $days - 1; $dayOffset >= 0; $dayOffset--) {
-                $dayStart = (intdiv(time(), 86400) - $dayOffset) * 86400;
-                $visitorCount = random_int((int)($baseVisits * 0.5), $baseVisits);
+            for ($visitor = 0; $visitor < $visitorCount; $visitor++) {
+                $userAgent = $userAgentPool[array_rand($userAgentPool)];
+                $referrer = $referrerPool[array_rand($referrerPool)];
+                $visitorHash = bin2hex(random_bytes(8));
+                $stableVisitorHash = random_int(1, 100) <= 30
+                    ? $returningVisitorPool[array_rand($returningVisitorPool)]
+                    : bin2hex(random_bytes(8));
+                $pageviews = random_int(1, 100) <= 45 ? 1 : random_int(2, 5);
+                $time = $dayStart + random_int(0, 86399 - 600);
+                $pageIndex = $this->pickWeighted($weights);
 
-                for ($visitor = 0; $visitor < $visitorCount; $visitor++) {
-                    $userAgent = $userAgentPool[array_rand($userAgentPool)];
-                    $referrer = $referrerPool[array_rand($referrerPool)];
-                    $visitorHash = bin2hex(random_bytes(8));
-                    $stableVisitorHash = random_int(1, 100) <= 30
-                        ? $returningVisitorPool[array_rand($returningVisitorPool)]
-                        : bin2hex(random_bytes(8));
-                    $pageviewsForVisitor = random_int(1, 2);
-
-                    for ($view = 0; $view < $pageviewsForVisitor; $view++) {
-                        $connection->insert('tx_analytics_event', [
-                            'request_time' => $dayStart + random_int(0, 86399),
-                            'site_identifier' => $siteIdentifier,
-                            'page_id' => $page['uid'],
-                            'language_uid' => 0,
-                            'url_path' => $page['slug'],
-                            'visitor_hash' => $visitorHash,
-                            'stable_visitor_hash' => $stableVisitorHash,
-                            'referrer_host' => $referrer['host'],
-                            'referrer_type' => $referrer['type'],
-                            'device_type' => $userAgent['device'],
-                            'browser' => $userAgent['browser'],
-                            'content_namespace' => null,
-                            'content_identifier' => null,
-                        ]);
-                        $eventCount++;
+                for ($view = 0; $view < $pageviews; $view++) {
+                    if ($view > 0) {
+                        $previous = $pageIndex;
+                        do {
+                            $pageIndex = $this->pickWeighted($weights);
+                        } while ($pageIndex === $previous && count($pages) > 1);
+                        $referrer = ['type' => 'internal', 'host' => $internalHost];
+                        $time += random_int(10, 120);
                     }
+                    $rows[] = [
+                        $time, $siteIdentifier, $pages[$pageIndex]['uid'], 0, $pages[$pageIndex]['slug'], $visitorHash,
+                        $stableVisitorHash, $referrer['host'], $referrer['type'], $userAgent['device'], $userAgent['browser'],
+                        null, null, 0,
+                    ];
                 }
             }
+
+            // Crawlers: stored, but reported separately from human traffic.
+            $botHits = (int)round(count($rows) * 0.08);
+            for ($hit = 0; $hit < $botHits; $hit++) {
+                $pageIndex = array_rand($pages);
+                $rows[] = [
+                    $dayStart + random_int(0, 86399), $siteIdentifier, $pages[$pageIndex]['uid'], 0, $pages[$pageIndex]['slug'],
+                    bin2hex(random_bytes(8)), bin2hex(random_bytes(8)), null, 'direct', 'desktop', 'other', null, null, 1,
+                ];
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                $connection->bulkInsert('tx_analytics_event', $chunk, $columns);
+            }
+            $eventCount += count($rows);
         }
 
         return $eventCount;
+    }
+
+    /**
+     * @param array<int, float> $weights
+     */
+    private function pickWeighted(array $weights): int
+    {
+        $random = mt_rand() / mt_getrandmax() * array_sum($weights);
+        foreach ($weights as $index => $weight) {
+            $random -= $weight;
+            if ($random <= 0) {
+                return $index;
+            }
+        }
+
+        return array_key_last($weights);
+    }
+
+    private function resolveSiteHost(string $siteIdentifier): ?string
+    {
+        try {
+            $host = GeneralUtility::makeInstance(SiteFinder::class)->getSiteByIdentifier($siteIdentifier)->getBase()->getHost();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $host !== '' ? $host : null;
     }
 
     /**
