@@ -1,0 +1,93 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<section class="analytics-section analytics-engagement">
+    <h2>Engagement
+        <f:if condition="{engagement.hasData}">
+            <span class="analytics-engagement-basis">nur Besucher mit Consent &middot; Basis: {engagement.basisPercent} % der Aufrufe</span>
+        </f:if>
+    </h2>
+    <f:if condition="{engagement.hasData}">
+        <f:then>
+            <div class="analytics-kpis">
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value">{engagement.avgLabel}</span>
+                        <span class="analytics-kpi-label">Ø aktive Zeit</span>
+                        <f:render partial="Trend" arguments="{trend: engagement.trends.avg, previous: engagement.previous.avgLabel, period: previousPeriodLabel}" />
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value">{engagement.medianLabel}</span>
+                        <span class="analytics-kpi-label" title="Median (Näherung)">Median</span>
+                        <f:render partial="Trend" arguments="{trend: engagement.trends.median, previous: engagement.previous.medianLabel, period: previousPeriodLabel}" />
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:if condition="{engagement.bounceRate} !== null"><f:then><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{engagement.bounceRate}</f:format.number>&nbsp;%</f:then><f:else>&ndash;</f:else></f:if></span>
+                        <span class="analytics-kpi-label">Absprungrate (gemessen)</span>
+                        <f:render partial="Trend" arguments="{trend: engagement.trends.bounceRate, previous: engagement.previous.bounceRateLabel, period: previousPeriodLabel}" />
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:if condition="{engagement.readRate} !== null"><f:then><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{engagement.readRate}</f:format.number>&nbsp;%</f:then><f:else>&ndash;</f:else></f:if></span>
+                        <span class="analytics-kpi-label" title="Absprung, aber lange aktiv oder weit gescrollt: zufrieden gegangen statt sofort weg">davon gelesen</span>
+                        <f:render partial="Trend" arguments="{trend: engagement.trends.readRate, previous: engagement.previous.readRateLabel, period: previousPeriodLabel}" />
+                    </div>
+                </div>
+            </div>
+
+            <h3 class="analytics-section">Scrolltiefe</h3>
+            <p class="analytics-lead">Anteil der gemessenen Aufrufe, die die jeweilige Tiefe erreichen.</p>
+            <div class="analytics-funnel">
+                <f:for each="{engagement.scroll}" as="bar">
+                    <div class="analytics-funnel-row">
+                        <span class="analytics-funnel-label">{bar.depth} %</span>
+                        <div class="analytics-funnel-track" role="img" aria-label="{bar.depth} % Scrolltiefe: {bar.percent} % der Aufrufe">
+                            <div class="analytics-funnel-bar" style="width: {bar.percent}%"></div>
+                        </div>
+                        <span class="analytics-funnel-value"><f:format.number decimals="0">{bar.percent}</f:format.number>&nbsp;%</span>
+                    </div>
+                </f:for>
+            </div>
+
+            <h3 class="analytics-section">Events auf dieser Seite</h3>
+            <f:if condition="{engagement.events}">
+                <f:then>
+                    <div class="table-fit">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Kategorie</th>
+                                    <th>Event</th>
+                                    <th class="analytics-number">Anzahl</th>
+                                    <th class="analytics-number">Besucher</th>
+                                    <th class="analytics-number">Anteil der Besucher</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <f:for each="{engagement.events}" as="event">
+                                    <tr>
+                                        <td>{event.category}</td>
+                                        <td>{event.name}</td>
+                                        <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{event.hits}</f:format.number></td>
+                                        <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{event.unique_visitors}</f:format.number></td>
+                                        <td class="analytics-number"><f:format.number decimals="1" decimalSeparator=",">{event.sharePercent}</f:format.number>&nbsp;%</td>
+                                    </tr>
+                                </f:for>
+                            </tbody>
+                        </table>
+                    </div>
+                </f:then>
+                <f:else>
+                    <p class="analytics-empty">Keine Events im Zeitraum.</p>
+                </f:else>
+            </f:if>
+        </f:then>
+        <f:else>
+            <p class="analytics-empty">Noch keine Engagement-Daten &ndash; Script aktiv? (Site Settings &rsaquo; Analytics)</p>
+        </f:else>
+    </f:if>
+</section>
+</html>

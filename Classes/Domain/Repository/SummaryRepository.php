@@ -248,6 +248,138 @@ class SummaryRepository
     }
 
     /**
+     * Engagement figures of one page (all languages and content groups summed).
+     *
+     * $offsetDays shifts the window of $days + 1 day buckets back in time; the previous
+     * period for trends is $offsetDays = $days + 1.
+     *
+     * The median over several days is the mean of the daily medians weighted by
+     * engaged_views - an approximation, a true median is not recoverable from aggregates.
+     *
+     * @return array{pageviews: int, engaged_views: int, engaged_ms_avg: ?int, engaged_ms_median: ?int, scroll: array{25: int, 50: int, 75: int, 100: int}, sessions_measured: int, bounces_measured: int, bounces_engaged: int}
+     */
+    public function getEngagementForPage(int $pageId, int $days, int $offsetDays = 0): array
+    {
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
+        $pool = GeneralUtility::makeInstance(ConnectionPool::class);
+
+        $pageQuery = $pool->getConnectionForTable('tx_analytics_summary_page')->createQueryBuilder();
+        $pageRow = $pageQuery
+            ->selectLiteral(
+                'SUM(pageviews) AS pageviews',
+                'SUM(engaged_views) AS engaged_views',
+                'SUM(engaged_ms_sum) AS engaged_ms_sum',
+                'SUM(engaged_views * engaged_ms_median) AS median_weighted',
+                'SUM(scroll_25) AS scroll_25',
+                'SUM(scroll_50) AS scroll_50',
+                'SUM(scroll_75) AS scroll_75',
+                'SUM(scroll_100) AS scroll_100'
+            )
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $pageQuery->expr()->eq('page_id', $pageQuery->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $pageQuery->expr()->gte('day', $pageQuery->createNamedParameter($from, Connection::PARAM_INT)),
+                $pageQuery->expr()->lt('day', $pageQuery->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAssociative() ?: [];
+
+        $bounceQuery = $pool->getConnectionForTable('tx_analytics_summary_bounce')->createQueryBuilder();
+        $bounceRow = $bounceQuery
+            ->selectLiteral(
+                'SUM(sessions_measured) AS sessions_measured',
+                'SUM(bounces_measured) AS bounces_measured',
+                'SUM(bounces_engaged) AS bounces_engaged'
+            )
+            ->from('tx_analytics_summary_bounce')
+            ->where(
+                $bounceQuery->expr()->eq('page_id', $bounceQuery->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $bounceQuery->expr()->gte('day', $bounceQuery->createNamedParameter($from, Connection::PARAM_INT)),
+                $bounceQuery->expr()->lt('day', $bounceQuery->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchAssociative() ?: [];
+
+        $engagedViews = (int)($pageRow['engaged_views'] ?? 0);
+
+        return [
+            'pageviews' => (int)($pageRow['pageviews'] ?? 0),
+            'engaged_views' => $engagedViews,
+            'engaged_ms_avg' => $engagedViews > 0 ? (int)round((int)$pageRow['engaged_ms_sum'] / $engagedViews) : null,
+            'engaged_ms_median' => $engagedViews > 0 ? (int)round((float)$pageRow['median_weighted'] / $engagedViews) : null,
+            'scroll' => [
+                25 => (int)($pageRow['scroll_25'] ?? 0),
+                50 => (int)($pageRow['scroll_50'] ?? 0),
+                75 => (int)($pageRow['scroll_75'] ?? 0),
+                100 => (int)($pageRow['scroll_100'] ?? 0),
+            ],
+            'sessions_measured' => (int)($bounceRow['sessions_measured'] ?? 0),
+            'bounces_measured' => (int)($bounceRow['bounces_measured'] ?? 0),
+            'bounces_engaged' => (int)($bounceRow['bounces_engaged'] ?? 0),
+        ];
+    }
+
+    /**
+     * Custom events on one page, most frequent first. share is the event's unique visitors
+     * relative to the page's measured visitors (both summed over the period); 0.0 without
+     * measured visitors.
+     *
+     * @return list<array{category: string, name: string, hits: int, unique_visitors: int, share: float}>
+     */
+    public function getCustomEventsForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $pool = GeneralUtility::makeInstance(ConnectionPool::class);
+
+        $visitorQuery = $pool->getConnectionForTable('tx_analytics_summary_page')->createQueryBuilder();
+        $measuredVisitors = (int)($visitorQuery
+            ->selectLiteral('SUM(measured_visitors)')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $visitorQuery->expr()->eq('page_id', $visitorQuery->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $visitorQuery->expr()->gte('day', $visitorQuery->createNamedParameter($since, Connection::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchOne() ?: 0);
+
+        $eventQuery = $pool->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
+        $rows = $eventQuery
+            ->selectLiteral('category', 'name', 'SUM(hits) AS hits', 'SUM(unique_visitors) AS unique_visitors')
+            ->from('tx_analytics_summary_custom_event')
+            ->where(
+                $eventQuery->expr()->eq('page_id', $eventQuery->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $eventQuery->expr()->gte('day', $eventQuery->createNamedParameter($since, Connection::PARAM_INT))
+            )
+            ->groupBy('category', 'name')
+            ->orderBy('hits', 'DESC')
+            ->addOrderBy('category', 'ASC')
+            ->addOrderBy('name', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static fn (array $row): array => [
+                'category' => (string)$row['category'],
+                'name' => (string)$row['name'],
+                'hits' => (int)$row['hits'],
+                'unique_visitors' => (int)$row['unique_visitors'],
+                'share' => $measuredVisitors > 0 ? (int)$row['unique_visitors'] / $measuredVisitors : 0.0,
+            ],
+            $rows
+        );
+    }
+
+    /**
+     * @return array{0: int, 1: int} first day bucket (inclusive) and end (exclusive) of a window of $days + 1 buckets
+     */
+    private function periodBounds(int $days, int $offsetDays): array
+    {
+        $from = $this->daysAgoTimestamp($days) - $offsetDays * 86400;
+
+        return [$from, $from + ($days + 1) * 86400];
+    }
+
+    /**
      * @return array<string,int>
      */
     public function getDeviceBreakdownForPage(int $pageId, int $days): array

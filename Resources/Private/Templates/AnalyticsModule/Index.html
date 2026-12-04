@@ -70,6 +70,8 @@
                 </div>
             </div>
 
+            <f:render partial="Engagement" arguments="{engagement: engagement, previousPeriodLabel: previousPeriodLabel}" />
+
             <section class="analytics-section">
                 <div class="card analytics-panel">
                     <div class="card-header">
@@ -241,24 +243,7 @@
 </f:section>
 
 <f:section name="Trend">
-    <f:if condition="{trend}">
-        <f:then>
-            <span class="analytics-kpi-trend analytics-kpi-trend-{trend.sentiment}" title="Vorperiode {period}: {previous}">
-                <f:switch expression="{trend.direction}">
-                    <f:case value="up"><span aria-hidden="true">&#8599;</span></f:case>
-                    <f:case value="down"><span aria-hidden="true">&#8600;</span></f:case>
-                    <f:defaultCase><span aria-hidden="true">&#8594;</span></f:defaultCase>
-                </f:switch>
-                <strong>{trend.label}</strong>
-                <span class="analytics-kpi-trend-context">vs. Vorperiode</span>
-            </span>
-        </f:then>
-        <f:else>
-            <span class="analytics-kpi-trend analytics-kpi-trend-neutral" title="Vorperiode {period}: keine Daten">
-                <span class="analytics-kpi-trend-context">Kein Vergleich möglich</span>
-            </span>
-        </f:else>
-    </f:if>
+    <f:render partial="Trend" arguments="{trend: trend, previous: previous, period: period}" />
 </f:section>
 
 <f:section name="Doughnut">

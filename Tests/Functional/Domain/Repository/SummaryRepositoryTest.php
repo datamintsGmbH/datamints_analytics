@@ -585,4 +585,84 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(1, (int)$connection->count('*', 'tx_analytics_custom_event', ['site_identifier' => 'agg']));
         self::assertSame(1, (int)$connection->count('*', 'tx_analytics_custom_event', ['site_identifier' => 'other']));
     }
+
+    #[Test]
+    public function getEngagementForPageComputesRates(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        $old = (new \DateTimeImmutable('today -20 days'))->getTimestamp();
+        $page = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        $row = static fn (int $day, int $lang, int $engaged, int $sum, int $median): array => [
+            'day' => $day, 'site_identifier' => 'eng', 'page_id' => 70, 'language_uid' => $lang,
+            'content_namespace' => null, 'content_identifier' => null, 'pageviews' => 20,
+            'engaged_views' => $engaged, 'engaged_ms_sum' => $sum, 'engaged_ms_median' => $median,
+            'scroll_25' => $engaged, 'scroll_50' => 5, 'scroll_75' => 3, 'scroll_100' => 1,
+        ];
+        $page->insert('tx_analytics_summary_page', $row($today, 0, 10, 100000, 8000));
+        $page->insert('tx_analytics_summary_page', $row($yesterday, 0, 30, 450000, 12000));
+        $page->insert('tx_analytics_summary_page', $row($old, 0, 99, 999999, 1));
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_bounce')->insert('tx_analytics_summary_bounce', [
+            'day' => $today, 'site_identifier' => 'eng', 'page_id' => 70, 'sessions' => 20, 'bounces' => 8,
+            'sessions_measured' => 10, 'bounces_measured' => 4, 'bounces_engaged' => 1,
+        ]);
+
+        $result = $this->subject->getEngagementForPage(70, 7);
+
+        self::assertSame(40, $result['pageviews']);
+        self::assertSame(40, $result['engaged_views']);
+        // (100000 + 450000) / 40
+        self::assertSame(13750, $result['engaged_ms_avg']);
+        // (10 * 8000 + 30 * 12000) / 40
+        self::assertSame(11000, $result['engaged_ms_median']);
+        self::assertSame(['25' => 40, '50' => 10, '75' => 6, '100' => 2], array_map('intval', $result['scroll']));
+        self::assertSame(10, $result['sessions_measured']);
+        self::assertSame(4, $result['bounces_measured']);
+        self::assertSame(1, $result['bounces_engaged']);
+
+        $previous = $this->subject->getEngagementForPage(70, 7, 8 + 12);
+        self::assertSame(99, $previous['engaged_views']);
+    }
+
+    #[Test]
+    public function getEngagementForPageReturnsNullAveragesWithoutData(): void
+    {
+        $result = $this->subject->getEngagementForPage(71, 7);
+
+        self::assertSame(0, $result['engaged_views']);
+        self::assertNull($result['engaged_ms_avg']);
+        self::assertNull($result['engaged_ms_median']);
+        self::assertSame(0, $result['sessions_measured']);
+    }
+
+    #[Test]
+    public function getCustomEventsForPageComputesShare(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $old = (new \DateTimeImmutable('today -20 days'))->getTimestamp();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 72, 'language_uid' => 0,
+            'pageviews' => 10, 'measured_visitors' => 8,
+        ]);
+        $events = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event');
+        $events->insert('tx_analytics_summary_custom_event', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 72, 'category' => 'cta', 'name' => 'click', 'hits' => 9, 'unique_visitors' => 2,
+        ]);
+        $events->insert('tx_analytics_summary_custom_event', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 72, 'category' => 'download', 'name' => 'pdf', 'hits' => 3, 'unique_visitors' => 4,
+        ]);
+        $events->insert('tx_analytics_summary_custom_event', [
+            'day' => $old, 'site_identifier' => 'ev', 'page_id' => 72, 'category' => 'cta', 'name' => 'click', 'hits' => 100, 'unique_visitors' => 50,
+        ]);
+
+        $result = $this->subject->getCustomEventsForPage(72, 7);
+
+        self::assertCount(2, $result);
+        self::assertSame('cta', $result[0]['category']);
+        self::assertSame(9, $result[0]['hits']);
+        self::assertSame(2, $result[0]['unique_visitors']);
+        self::assertEqualsWithDelta(0.25, $result[0]['share'], 0.0001);
+        self::assertSame('pdf', $result[1]['name']);
+        self::assertEqualsWithDelta(0.5, $result[1]['share'], 0.0001);
+    }
 }

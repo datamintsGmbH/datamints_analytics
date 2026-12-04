@@ -185,6 +185,7 @@ class AnalyticsModuleController
         $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
 
         $moduleTemplate->assignMultiple([
+            'engagement' => $this->buildEngagementViewModel($pageId, $days),
             'noPageSelected' => false,
             'pageId' => $pageId,
             'pageTitle' => $this->pageRepository->getTitleAndSlug($pageId)['title'] ?? '',
@@ -246,6 +247,83 @@ class AnalyticsModuleController
         $this->addModuleAssets(true);
 
         return $moduleTemplate->renderResponse('AnalyticsModule/Index');
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function buildEngagementViewModel(int $pageId, int $days): array
+    {
+        $current = $this->summaryRepository->getEngagementForPage($pageId, $days);
+        if ($current['engaged_views'] === 0) {
+            return ['hasData' => false];
+        }
+        // The current period spans $days + 1 day buckets, the previous one the same number.
+        $previous = $this->summaryRepository->getEngagementForPage($pageId, $days, $days + 1);
+
+        $rates = static fn (array $e): array => [
+            'bounceRate' => $e['sessions_measured'] > 0 ? round($e['bounces_measured'] / $e['sessions_measured'] * 100, 1) : null,
+            'readRate' => $e['bounces_measured'] > 0 ? round($e['bounces_engaged'] / $e['bounces_measured'] * 100, 1) : null,
+        ];
+        $currentRates = $rates($current);
+        $previousRates = $rates($previous);
+        $rateTrend = fn (string $key, bool $higherIsBetter): ?array => $currentRates[$key] !== null && $previousRates[$key] !== null
+            ? $this->buildRateTrend($currentRates[$key], $previousRates[$key], $higherIsBetter)
+            : null;
+        $percentLabel = static fn (?float $value): string => $value === null ? '–' : number_format($value, 1, ',', '.') . ' %';
+
+        $events = array_map(
+            static function (array $event): array {
+                $event['sharePercent'] = round($event['share'] * 100, 1);
+
+                return $event;
+            },
+            $this->summaryRepository->getCustomEventsForPage($pageId, $days)
+        );
+
+        $scroll = [];
+        foreach ($current['scroll'] as $depth => $count) {
+            $scroll[] = [
+                'depth' => $depth,
+                'percent' => min(100, round($count / $current['engaged_views'] * 100, 1)),
+            ];
+        }
+
+        return [
+            'hasData' => true,
+            'basisPercent' => $current['pageviews'] > 0 ? (int)round($current['engaged_views'] / $current['pageviews'] * 100) : 0,
+            'avgLabel' => $this->formatDuration($current['engaged_ms_avg']),
+            'medianLabel' => $this->formatDuration($current['engaged_ms_median']),
+            'bounceRate' => $currentRates['bounceRate'],
+            'readRate' => $currentRates['readRate'],
+            'trends' => [
+                'avg' => $this->buildTrend((int)$current['engaged_ms_avg'], (int)$previous['engaged_ms_avg']),
+                'median' => $this->buildTrend((int)$current['engaged_ms_median'], (int)$previous['engaged_ms_median']),
+                'bounceRate' => $rateTrend('bounceRate', false),
+                'readRate' => $rateTrend('readRate', true),
+            ],
+            'previous' => [
+                'avgLabel' => $this->formatDuration($previous['engaged_ms_avg']),
+                'medianLabel' => $this->formatDuration($previous['engaged_ms_median']),
+                'bounceRateLabel' => $percentLabel($previousRates['bounceRate']),
+                'readRateLabel' => $percentLabel($previousRates['readRate']),
+            ],
+            'scroll' => $scroll,
+            'events' => $events,
+        ];
+    }
+
+    /**
+     * @return string m:ss, or an en dash without a value
+     */
+    private function formatDuration(?int $milliseconds): string
+    {
+        if ($milliseconds === null) {
+            return '–';
+        }
+        $seconds = (int)round($milliseconds / 1000);
+
+        return sprintf('%d:%02d', intdiv($seconds, 60), $seconds % 60);
     }
 
     /**

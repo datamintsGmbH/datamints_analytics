@@ -202,3 +202,45 @@
     color: var(--analytics-text-variant);
     font-variant-numeric: tabular-nums;
 }
+
+/* Engagement section: scroll-depth funnel (plain div bars) */
+.analytics-engagement-basis {
+    margin-inline-start: calc(var(--typo3-spacing, 1rem) * 0.5);
+    font-size: 0.75rem;
+    font-weight: normal;
+    color: var(--analytics-text-variant);
+}
+
+.analytics-funnel {
+    display: grid;
+    gap: calc(var(--typo3-spacing, 1rem) * 0.375);
+}
+
+.analytics-funnel-row {
+    display: grid;
+    grid-template-columns: 3.5rem 1fr 4rem;
+    align-items: center;
+    gap: var(--typo3-spacing, 1rem);
+}
+
+.analytics-funnel-label,
+.analytics-funnel-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--analytics-text-variant);
+}
+
+.analytics-funnel-value {
+    text-align: end;
+}
+
+.analytics-funnel-track {
+    height: 1.25rem;
+    overflow: hidden;
+    border-radius: var(--typo3-component-border-radius, 4px);
+    background: var(--typo3-component-border-color, color-mix(in srgb, currentColor, transparent 85%));
+}
+
+.analytics-funnel-bar {
+    height: 100%;
+    background: var(--analytics-accent);
+}

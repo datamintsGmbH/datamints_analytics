@@ -292,6 +292,59 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('top query', (string)$response->getBody());
     }
 
+    #[Test]
+    public function indexActionRendersEngagementSectionWithData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'pageviews' => 20, 'unique_visitors' => 9, 'engaged_views' => 10, 'engaged_ms_sum' => 150000,
+            'engaged_ms_median' => 9000, 'scroll_25' => 10, 'scroll_50' => 6, 'scroll_75' => 3, 'scroll_100' => 1,
+            'measured_visitors' => 8,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_summary_bounce')->insert('tx_analytics_summary_bounce', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'sessions' => 4, 'bounces' => 1,
+            'sessions_measured' => 4, 'bounces_measured' => 2, 'bounces_engaged' => 1,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'category' => 'cta', 'name' => 'hero-click',
+            'hits' => 5, 'unique_visitors' => 4,
+        ]);
+
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Absprungrate (gemessen)', $body);
+        self::assertStringContainsString('0:15', $body);
+        self::assertStringContainsString('50,0&nbsp;%', $body);
+        self::assertStringContainsString('hero-click', $body);
+        self::assertStringContainsString('Basis: 50 % der Aufrufe', $body);
+        self::assertStringNotContainsString('Noch keine Engagement-Daten', $body);
+    }
+
+    #[Test]
+    public function indexActionShowsHintWithoutEngagementData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'pageviews' => 12, 'unique_visitors' => 9,
+        ]);
+
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Noch keine Engagement-Daten', $body);
+        self::assertStringNotContainsString('Absprungrate (gemessen)', $body);
+    }
+
     /**
      * ModuleTemplateFactory::create() requires both an authenticated backend user (BE_USER)
      * and an initialized LanguageService (LANG) in $GLOBALS - both are normally set up by the
