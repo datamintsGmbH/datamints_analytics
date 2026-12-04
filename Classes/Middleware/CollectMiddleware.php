@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Datamints\Analytics\Middleware;
+
+use Datamints\Analytics\Configuration\EngagementSettings;
+use Datamints\Analytics\Domain\Repository\EngagementRepository;
+use Datamints\Analytics\Engagement\CollectPayload;
+use Datamints\Analytics\Service\BotDetectionService;
+use Datamints\Analytics\Service\VisitorHashService;
+use Psr\Clock\ClockInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Log\LoggerAwareInterface;
+use Psr\Log\LoggerAwareTrait;
+use TYPO3\CMS\Core\Clock\SystemClock;
+use TYPO3\CMS\Core\Http\Response;
+use TYPO3\CMS\Core\RateLimiter\RateLimiterFactory;
+use TYPO3\CMS\Core\Site\Entity\Site;
+
+/**
+ * Public beacon endpoint (POST <site base>/_analytics/collect). Untrusted input:
+ * it only ever enriches existing pageview rows and always answers 204.
+ */
+class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
+{
+    use LoggerAwareTrait;
+
+    public const ENDPOINT_PATH = '/_analytics/collect';
+    private const MAX_BODY_BYTES = 4096;
+    private const MAX_EVENTS_PER_PAGEVIEW = 20;
+    private const MATCH_TOLERANCE_SECONDS = 10;
+    private const DEFAULT_MAX_EVENT_TYPES = 50;
+
+    private ClockInterface $clock;
+
+    public function __construct(
+        private readonly VisitorHashService $visitorHashService,
+        private readonly BotDetectionService $botDetectionService,
+        private readonly EngagementRepository $engagementRepository,
+        private readonly RateLimiterFactory $rateLimiterFactory,
+        ?ClockInterface $clock = null
+    ) {
+        $this->clock = $clock ?? new SystemClock();
+    }
+
+    public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        $site = $request->getAttribute('site');
+        if (!$site instanceof Site || !$this->matchesPath($request, $site)) {
+            return $handler->handle($request);
+        }
+
+        try {
+            $this->collect($request, $site);
+        } catch (\Throwable $exception) {
+            $this->logger?->error('Analytics collect failed: ' . $exception->getMessage());
+        }
+
+        return new Response('php://temp', 204);
+    }
+
+    private function matchesPath(ServerRequestInterface $request, Site $site): bool
+    {
+        $expected = rtrim($site->getBase()->getPath(), '/') . self::ENDPOINT_PATH;
+
+        return $request->getUri()->getPath() === $expected;
+    }
+
+    private function collect(ServerRequestInterface $request, Site $site): void
+    {
+        if (strtoupper($request->getMethod()) !== 'POST') {
+            return;
+        }
+
+        $settings = EngagementSettings::fromSite($site);
+        if (!$settings->enabled) {
+            return;
+        }
+
+        if (!empty($GLOBALS['BE_USER']->user['uid'] ?? null)) {
+            return;
+        }
+
+        $userAgent = $request->getHeaderLine('User-Agent');
+        if ($this->botDetectionService->isBot($userAgent)) {
+            return;
+        }
+
+        $fetchSite = $request->getHeaderLine('Sec-Fetch-Site');
+        if ($fetchSite !== '' && $fetchSite !== 'same-origin') {
+            return;
+        }
+
+        if (!$this->originMatchesSite($request, $site)) {
+            return;
+        }
+
+        $payload = CollectPayload::fromJson($this->readBody($request));
+        if ($payload === null) {
+            return;
+        }
+
+        $normalizedParams = $request->getAttribute('normalizedParams');
+        $ip = $normalizedParams !== null
+            ? $normalizedParams->getRemoteAddress()
+            : (string)($request->getServerParams()['REMOTE_ADDR'] ?? '');
+        $siteIdentifier = $site->getIdentifier();
+
+        $now = $this->clock->now()->getTimestamp();
+        $loadTime = $now - (int)ceil($payload->sinceLoadMs / 1000);
+        // Same hash as the pageview: derived from the load time, server timezone.
+        $hash = $this->visitorHashService->hash($ip, $userAgent, $siteIdentifier, new \DateTimeImmutable('@' . $loadTime));
+
+        $limiter = $this->rateLimiterFactory->createLimiter([
+            'id' => 'analytics-collect',
+            'policy' => 'fixed_window',
+            'limit' => 30,
+            'interval' => '1 minute',
+        ], $siteIdentifier . ':' . $hash);
+        if (!$limiter->consume(1)->isAccepted()) {
+            return;
+        }
+
+        $eventUid = $this->engagementRepository->findMatchingEventUid(
+            $siteIdentifier,
+            $payload->pageId,
+            $payload->languageId,
+            $hash,
+            $loadTime - self::MATCH_TOLERANCE_SECONDS,
+            $loadTime + self::MATCH_TOLERANCE_SECONDS
+        );
+        if ($eventUid === null) {
+            return;
+        }
+
+        if ($payload->engagedMs > 0 || $payload->maxScroll > 0) {
+            $this->engagementRepository->applyEngagement($eventUid, $payload->engagedMs, $payload->maxScroll);
+        }
+
+        $this->storeEvents($payload, $settings, $siteIdentifier, $eventUid, $now);
+    }
+
+    private function storeEvents(
+        CollectPayload $payload,
+        EngagementSettings $settings,
+        string $siteIdentifier,
+        int $eventUid,
+        int $now
+    ): void {
+        if ($payload->events === []) {
+            return;
+        }
+        $free = self::MAX_EVENTS_PER_PAGEVIEW - $this->engagementRepository->countCustomEventsForEvent($eventUid);
+        $maxTypes = $settings->maxEventTypesPerDay < 1 ? self::DEFAULT_MAX_EVENT_TYPES : $settings->maxEventTypesPerDay;
+        $dayStart = intdiv($now, 86400) * 86400;
+
+        foreach ($payload->events as [$category, $name]) {
+            if ($free <= 0) {
+                return;
+            }
+            if (
+                !$this->engagementRepository->isKnownEventTypeSince($siteIdentifier, $dayStart, $category, $name)
+                && $this->engagementRepository->countDistinctEventTypesSince($siteIdentifier, $dayStart) >= $maxTypes
+            ) {
+                continue;
+            }
+            $this->engagementRepository->insertCustomEvent($eventUid, $siteIdentifier, $category, $name, $now);
+            $free--;
+        }
+    }
+
+    private function originMatchesSite(ServerRequestInterface $request, Site $site): bool
+    {
+        $source = $request->getHeaderLine('Origin');
+        if ($source === '') {
+            $source = $request->getHeaderLine('Referer');
+        }
+        $sourceHost = strtolower((string)parse_url($source, PHP_URL_HOST));
+        if ($sourceHost === '') {
+            return false;
+        }
+        $siteHost = $site->getBase()->getHost();
+        if ($siteHost === '') {
+            $siteHost = $request->getUri()->getHost();
+        }
+
+        return $sourceHost === strtolower($siteHost);
+    }
+
+    private function readBody(ServerRequestInterface $request): string
+    {
+        $limit = self::MAX_BODY_BYTES + 1;
+        $stream = $request->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        $body = '';
+        while (strlen($body) < $limit && !$stream->eof()) {
+            $chunk = $stream->read($limit - strlen($body));
+            if ($chunk === '') {
+                break;
+            }
+            $body .= $chunk;
+        }
+
+        return $body;
+    }
+}
