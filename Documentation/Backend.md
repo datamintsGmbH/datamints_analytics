@@ -26,8 +26,8 @@ Select a page to see its statistics for 7, 30, 90 or 365 days:
 - **Visitors** – devices, browsers, referrer types, languages, new vs. returning visitors, bots
   vs. humans
 - **Content** – views of RouteEnhancer detail pages with the record title (e.g. "News: …")
-- **Engagement** – only if [engagement tracking](Configuration.md#engagement-and-events) is
-  enabled: average and median active time, bounce rate of the measured visits, how many bounces were
+- **Engagement** – shown if [engagement tracking](Configuration.md#engagement-and-events) is
+  enabled for the page's site or engagement data exist for the period: average and median active time, bounce rate of the measured visits, how many bounces were
   nevertheless "read", scroll depth (25/50/75/100 %) and the events on this page. Values refer to
   the measured visits only.
 - **Top referrer domains** and **next pages** (where visitors go from this page, aggregated and
@@ -48,8 +48,8 @@ do not appear in the rankings and in the low-traffic list, because they are neve
 The view **Events** lists the custom events of **one site at a time** (site selector at the top)
 for 7, 30, 90 or 365 days: total events, share of visitors with an event, a stacked chart per
 category and a list of categories that expands to the individual events. A click on an event shows
-the pages on which it occurred. The view is only useful if engagement tracking with the module
-`events` is enabled.
+the pages on which it occurred. The view only appears in the menu if engagement tracking is enabled
+for at least one of your sites or custom events have already been collected.
 
 ### Yearly report
 

@@ -75,7 +75,7 @@ At most 20 events are sent per page view. Events tracked before consent are drop
 | Member | Meaning |
 |---|---|
 | `core.track(category, name)` | Records an event. |
-| `core.onFlush(fn)` | `fn()` is called before every beacon; the returned object is merged into the payload. |
+| `core.onFlush(fn)` | `fn()` is called before every beacon; the returned object is merged into the payload. The server ignores unknown keys (they are not stored), but they count toward the body limit of 4 KB and the JSON nesting depth of 4 – a beacon above either limit is dropped completely. |
 | `core.onStop(fn)` | `fn()` is called when consent is withdrawn: remove listeners and observers here. |
 | `core.config` | `endpoint`, `pageId`, `languageId`, `modules`, `manual`. |
 

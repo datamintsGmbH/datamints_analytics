@@ -82,7 +82,8 @@ Integration soll einfach sein und pro Site (Microsite) erfolgen.
 
 ### Frontend-Script
 
-- Wird nur ausgeliefert, wenn es für die Site aktiviert ist. Eingebunden mit `defer` am Ende
+- Wird nur ausgeliefert, wenn es für die Site aktiviert ist und die Seite nicht über
+  `excludePageIds` bzw. `excludeDoktypes` ausgeschlossen ist. Eingebunden mit `defer` am Ende
   des Body, Start in `requestIdleCallback` (Fallback `setTimeout`).
 - Die Konfiguration steht in `data-*`-Attributen am Script-Tag: Endpoint-URL, `pageId`,
   `languageId`, aktive Module. Diese Werte sind statisch pro Seite und Sprache und vertragen
@@ -290,7 +291,10 @@ Ordner. Die Zahlen dort sind erfunden. Die Beschriftung „Absprung (echt)“ wi
   - Hinweis auf die Messbasis („nur Besucher mit Consent · Basis: X % der Aufrufe“)
   - Scrolltiefe als Trichter
   - Tabelle „Events auf dieser Seite“
-  - Ohne Engagement-Daten wird der Abschnitt ausgeblendet bzw. zeigt einen Hinweis
+  - Ohne Engagement-Daten im Zeitraum: Ist Engagement für die Site der Seite aktiviert, zeigt
+    der Abschnitt den Hinweis „Noch keine Engagement-Daten“; sonst wird er ausgeblendet.
+- Der Menüpunkt „Events“ erscheint nur, wenn mindestens eine zugängliche Site Engagement
+  aktiviert hat oder bereits aggregierte eigene Events existieren.
 - **Light und Dark Mode** sind Pflicht. Genutzt werden die bestehenden Mechanismen:
   `--typo3-*`-Variablen und `light-dark()` in `Analytics.css` sowie die Light/Dark-Palette in
   `analytics-charts.js`. Live-Umschalten muss funktionieren wie bei den vorhandenen Charts.
@@ -310,7 +314,7 @@ gibt es nicht.
 | `analytics.engagement.enabled` | `false` | Script ausliefern und Endpunkt aktiv |
 | `analytics.engagement.modules` | `engagement,events` | aktive eingebaute Module |
 | `analytics.engagement.consentMode` | `manual` | siehe Tabelle oben |
-| `analytics.engagement.consentService` | `''` | Service-Name für Usercentrics |
+| `analytics.engagement.consentService` | `''` | Service-Name für Usercentrics (nur dort verwendet) |
 | `analytics.engagement.consentAttributes` | `''` | Attribute für `custom` |
 | `analytics.engagement.maxEventTypesPerDay` | `50` | Limit verschiedener Events |
 

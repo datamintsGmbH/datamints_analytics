@@ -36,6 +36,10 @@ vendor/bin/typo3 extension:setup
 
 or *Admin Tools > Maintenance > Analyze Database Structure*.
 
+> **Upgrade note (engagement and events):** the database compare adds the columns `engaged_ms`,
+> `max_scroll`, `beacon_matched` and the index `match_lookup` to `tx_analytics_event`, the largest
+> table of the extension. On large installations run it in a maintenance window.
+
 ## 3. Enable tracking per site
 
 Tracking is **off by default** for every site. Enable it in `config/sites/<site>/config.yaml`:
@@ -82,3 +86,8 @@ Then configure it in `config/sites/<site>/settings.yaml` or in the *Sites > Sett
 `analytics.engagement.enabled` is set. Also run the core scheduler task *Caching framework
 garbage collection* so the rate limiter cache is cleaned up, and read
 [Privacy](Privacy.md#optional-engagement-and-event-tracking) first.
+
+After enabling or disabling the feature, **flush the page cache** – the script tag is cached with
+the page. Behind a reverse proxy with TLS termination, configure `reverseProxyIP` and
+`reverseProxySSL`, otherwise beacons are dropped (see
+[Configuration](Configuration.md#operating-notes)).

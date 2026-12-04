@@ -21,7 +21,7 @@ CREATE TABLE tx_analytics_event (
 	PRIMARY KEY (uid),
 	KEY site_day (site_identifier, request_time),
 	KEY page_day (page_id, request_time),
-	KEY match_lookup (site_identifier, page_id, visitor_hash, request_time)
+	KEY match_lookup (page_id, visitor_hash, request_time)
 );
 
 CREATE TABLE tx_analytics_custom_event (
@@ -135,7 +135,8 @@ CREATE TABLE tx_analytics_summary_custom_event (
 	unique_visitors int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site (day, site_identifier)
+	KEY day_site (day, site_identifier),
+	KEY site_page_day (site_identifier, page_id, day)
 );
 
 CREATE TABLE tx_analytics_summary_visitor_type (

@@ -62,8 +62,9 @@ in addition.
 
 | Field | Meaning |
 |---|---|
-| `engaged_ms` (`tx_analytics_event`) | Active time on the page in milliseconds: only while the tab is visible, at most 4 hours. `NULL` = no measurement (no consent, no script, no beacon). |
+| `engaged_ms` (`tx_analytics_event`) | Active time on the page in milliseconds: only while the tab is visible, at most 4 hours and never more than the time since the page was loaded. `NULL` = no measurement (no consent, no script, no beacon, or module `engagement` off). |
 | `max_scroll` (`tx_analytics_event`) | Deepest scroll step reached: 25, 50, 75 or 100 (percent of the page height). `NULL` = no measurement. |
+| `beacon_matched` (`tx_analytics_event`) | 1 if a beacon was matched to the page view (the visit counts as measured), otherwise 0. |
 | `category`, `name` (`tx_analytics_custom_event`) | Custom events, only slugs `[a-z0-9-]` up to 40 characters, with a reference to the page view row and the time. |
 
 The values are attached to the page view row that was already written by the server. The endpoint

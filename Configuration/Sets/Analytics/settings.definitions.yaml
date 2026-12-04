@@ -29,10 +29,10 @@ settings:
       cookiebot: 'Cookiebot'
       usercentrics: 'Usercentrics'
       custom: 'Eigene Attribute'
-      manual: 'Manuell (Script wird nicht automatisch geladen)'
+      manual: 'Manuell (Script wird geladen, bleibt aber inaktiv bis dmAnalytics.push([''consent'', true]))'
   analytics.engagement.consentService:
-    label: 'Consent-Service / Kategorie'
-    description: 'Name des Services bzw. der Kategorie im Consent-Tool (z. B. "statistics").'
+    label: 'Consent-Service (Usercentrics)'
+    description: 'Nur bei Modus "Usercentrics": Name bzw. ID des Services, wie er in Usercentrics angelegt ist. In den anderen Modi ohne Wirkung.'
     type: string
     default: ''
     category: analytics.engagement

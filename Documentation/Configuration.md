@@ -43,17 +43,17 @@ analytics:
 | Setting | Default | Meaning |
 |---|---|---|
 | `analytics.engagement.enabled` | `false` | Switches the feature on. Only effective if `analytics.enabled` is `true` in the site configuration. |
-| `analytics.engagement.modules` | `[engagement, events]` | Active modules: `engagement` (active time, scroll depth) and `events` (custom events). |
+| `analytics.engagement.modules` | `[engagement, events]` | Active modules: `engagement` (active time, scroll depth) and `events` (custom events). The server enforces this as well: without `engagement` no time or scroll depth is stored, without `events` no custom events. |
 | `analytics.engagement.consentMode` | `manual` | How the script is held back until consent, see below. |
-| `analytics.engagement.consentService` | empty | Service or category name in the consent tool. Required for `usercentrics`. |
+| `analytics.engagement.consentService` | empty | Only used in mode `usercentrics`: the name or ID of the service in Usercentrics. Ignored in all other modes. |
 | `analytics.engagement.consentAttributes` | empty | Only for mode `custom`: attributes for the script tag, format `attr="value" attr2="value"`. |
 | `analytics.engagement.maxEventTypesPerDay` | `50` | Maximum number of different (category, name) events per site and day. New combinations above the limit are dropped, known ones keep counting. |
 
 ### Consent modes
 
 The script is one file (`engagement.js`) in one `<script>` tag with `id="dm-analytics"`. The mode
-decides how this tag is blocked until the visitor agrees. In every mode the script itself also
-measures nothing before consent.
+decides how this tag is blocked until the visitor agrees. In every mode except `none` the script
+itself also measures nothing before consent (in mode `none` it starts measuring right away).
 
 | Mode | Script tag | Example |
 |---|---|---|
@@ -78,6 +78,19 @@ window.dmAnalytics = window.dmAnalytics || [];
 window.dmAnalytics.push(['consent', true]);   // start measuring
 window.dmAnalytics.push(['consent', false]);  // stop, discard collected values
 ```
+
+### Operating notes
+
+- **Flush the page cache** after enabling or disabling engagement tracking or changing its
+  settings: the script tag is part of the cached page HTML.
+- **Pages excluded** via `excludePageIds` or `excludeDoktypes` get no script tag (they have no
+  page view to enrich).
+- **Scroll depth limitation:** the scroll depth is measured against the height of the document.
+  Layouts in which only an inner element scrolls (the document itself does not) report 100 %.
+- **Reverse proxy / TLS termination:** the endpoint only accepts beacons whose `Origin` (or
+  `Referer`) matches the site base including scheme and port. Behind a proxy that terminates TLS,
+  configure `$GLOBALS['TYPO3_CONF_VARS']['SYS']['reverseProxyIP']` and `reverseProxySSL`,
+  otherwise TYPO3 sees `http` and all beacons are dropped.
 
 ## Extension configuration
 
