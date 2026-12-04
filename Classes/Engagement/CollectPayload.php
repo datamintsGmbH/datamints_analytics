@@ -12,7 +12,7 @@ final class CollectPayload
     private const MAX_BODY_BYTES = 4096;
     private const MAX_MS = 14400000;
     private const MAX_EVENTS = 20;
-    private const SLUG_PATTERN = '/^[a-z0-9-]{1,40}$/';
+    private const SLUG_PATTERN = '/^[a-z0-9-]{1,40}\z/';
 
     /**
      * @param list<array{0: string, 1: string}> $events
@@ -41,8 +41,8 @@ final class CollectPayload
             return null;
         }
 
-        $pageId = self::toInt($data['p'] ?? null);
-        if ($pageId === null || $pageId <= 0 || !self::isNumber($data['p'])) {
+        $pageId = self::parsePageId($data['p'] ?? null);
+        if ($pageId === null) {
             return null;
         }
         $sinceLoad = self::toInt($data['d'] ?? null);
@@ -58,6 +58,24 @@ final class CollectPayload
             self::clamp($sinceLoad, self::MAX_MS),
             self::parseEvents($data['e'] ?? null),
         );
+    }
+
+    private static function parsePageId(mixed $value): ?int
+    {
+        if (is_string($value)) {
+            if (preg_match('/^\d{1,10}\z/', $value) !== 1) {
+                return null;
+            }
+            $value = (int)$value;
+        } elseif (is_float($value)) {
+            if (!is_finite($value) || floor($value) !== $value || $value > 4294967295.0) {
+                return null;
+            }
+            $value = (int)$value;
+        } elseif (!is_int($value)) {
+            return null;
+        }
+        return $value >= 1 && $value <= 4294967295 ? $value : null;
     }
 
     private static function isNumber(mixed $value): bool
@@ -92,7 +110,7 @@ final class CollectPayload
         }
         $events = [];
         foreach ($raw as $event) {
-            if (!is_array($event) || count($event) !== 2 || !array_key_exists(0, $event) || !array_key_exists(1, $event)) {
+            if (!is_array($event) || !array_is_list($event) || count($event) !== 2 || !array_key_exists(0, $event) || !array_key_exists(1, $event)) {
                 continue;
             }
             [$category, $action] = [$event[0], $event[1]];

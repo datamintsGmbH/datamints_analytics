@@ -26,7 +26,7 @@ class CollectPayloadTest extends TestCase
     #[Test]
     public function rejectsOversizedBody(): void
     {
-        $body = '{"p":1,"d":1,"x":"' . str_repeat('a', 4097 - 17) . '"}';
+        $body = '{"p":1,"d":1,"x":"' . str_repeat('a', 4097 - 20) . '"}';
         self::assertSame(4097, strlen($body));
         self::assertNull(CollectPayload::fromJson($body));
     }
@@ -86,5 +86,26 @@ class CollectPayloadTest extends TestCase
         self::assertNotNull($p);
         self::assertCount(20, $p->events);
         self::assertSame(['cta', 'e19'], $p->events[19]);
+    }
+
+    #[Test]
+    public function dropsSlugWithTrailingNewline(): void
+    {
+        $p = CollectPayload::fromJson('{"p":1,"d":1,"e":[["cta\\n","x"],["cta","x\\n"],{"a":"cta","b":"x"}]}');
+        self::assertNotNull($p);
+        self::assertSame([], $p->events);
+    }
+
+    #[Test]
+    public function rejectsNonIntegerPageId(): void
+    {
+        self::assertNull(CollectPayload::fromJson('{"p":1.5,"d":1}'));
+        self::assertNull(CollectPayload::fromJson('{"p":"1.9","d":1}'));
+        self::assertNull(CollectPayload::fromJson('{"p":1e30,"d":1}'));
+        self::assertNull(CollectPayload::fromJson('{"p":4294967296,"d":1}'));
+        self::assertNull(CollectPayload::fromJson('{"p":"12\\n","d":1}'));
+        self::assertSame(12, CollectPayload::fromJson('{"p":"12","d":1}')?->pageId);
+        self::assertSame(12, CollectPayload::fromJson('{"p":12.0,"d":1}')?->pageId);
+        self::assertSame(4294967295, CollectPayload::fromJson('{"p":4294967295,"d":1}')?->pageId);
     }
 }
