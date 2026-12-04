@@ -66,9 +66,17 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
         return new Response('php://temp', 204);
     }
 
+    /**
+     * Public path of the beacon endpoint for a site (relative to the host).
+     */
+    public static function endpointPath(Site $site): string
+    {
+        return rtrim($site->getBase()->getPath(), '/') . self::ENDPOINT_PATH;
+    }
+
     private function matchesPath(ServerRequestInterface $request, Site $site): bool
     {
-        $expected = rtrim($site->getBase()->getPath(), '/') . self::ENDPOINT_PATH;
+        $expected = self::endpointPath($site);
 
         return $request->getUri()->getPath() === $expected;
     }
