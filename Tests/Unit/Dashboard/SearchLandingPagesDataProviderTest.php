@@ -16,16 +16,16 @@ class SearchLandingPagesDataProviderTest extends TestCase
     #[Test]
     public function getRankedPagesDelegatesToPageRankingBuilderWithTop10Limit(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
         $summaryRepository = $this->createMock(SummaryRepository::class);
-        $summaryRepository->method('getSearchLandingPageviewsForSites')
+        $summaryRepository->expects(self::once())->method('getSearchLandingPageviewsForSites')
             ->with(['main'], 30)
             ->willReturn([8 => 12, 5 => 3]);
 
         $pageRankingBuilder = $this->createMock(PageRankingBuilder::class);
-        $pageRankingBuilder->method('build')
+        $pageRankingBuilder->expects(self::once())->method('build')
             ->with([8 => 12, 5 => 3], false, 10)
             ->willReturn([
                 ['page_id' => 8, 'title' => 'Startseite', 'slug' => '/', 'pageviews' => 12, 'sharePercent' => 100],
@@ -46,14 +46,14 @@ class SearchLandingPagesDataProviderTest extends TestCase
     #[Test]
     public function returnsEmptyArrayWhenNoSearchTrafficFound(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getSearchLandingPageviewsForSites')->willReturn([]);
 
         $pageRankingBuilder = $this->createMock(PageRankingBuilder::class);
-        $pageRankingBuilder->method('build')->with([], false, 10)->willReturn([]);
+        $pageRankingBuilder->expects(self::once())->method('build')->with([], false, 10)->willReturn([]);
 
         $subject = new SearchLandingPagesDataProvider($summaryRepository, $siteResolver, $pageRankingBuilder);
 

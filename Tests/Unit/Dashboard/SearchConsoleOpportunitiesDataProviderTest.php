@@ -16,16 +16,16 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
     #[Test]
     public function getOpportunitiesFiltersHighImpressionsLowCtrMidPosition(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getSearchConsolePageStatsSiteWide')->willReturn([
             ['page_id' => 1, 'impressions' => 500, 'clicks' => 2, 'ctr' => 0.004, 'position' => 8.0], // qualifies: position 5-15, low CTR, high impressions
             ['page_id' => 2, 'impressions' => 500, 'clicks' => 100, 'ctr' => 0.2, 'position' => 8.0],  // high CTR, excluded
         ]);
 
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getTitleAndSlug')->willReturn(['title' => 'Startseite', 'slug' => '/']);
 
         $provider = new SearchConsoleOpportunitiesDataProvider($summaryRepository, $siteResolver, $pageRepository);
@@ -38,10 +38,10 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
     #[Test]
     public function getOpportunitiesExcludesLowImpressionsAndOutOfRangePosition(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getSearchConsolePageStatsSiteWide')->willReturn([
             // too few impressions despite otherwise qualifying ctr/position
             ['page_id' => 3, 'impressions' => 50, 'clicks' => 1, 'ctr' => 0.02, 'position' => 10.0],
@@ -51,7 +51,7 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
             ['page_id' => 5, 'impressions' => 500, 'clicks' => 5, 'ctr' => 0.01, 'position' => 40.0],
         ]);
 
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getTitleAndSlug')->willReturn(['title' => 'Seite', 'slug' => '/seite']);
 
         $provider = new SearchConsoleOpportunitiesDataProvider($summaryRepository, $siteResolver, $pageRepository);
@@ -62,16 +62,16 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
     #[Test]
     public function getOpportunitiesResolvesTitleAndSlugPerPage(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getSearchConsolePageStatsSiteWide')->willReturn([
             ['page_id' => 7, 'impressions' => 200, 'clicks' => 1, 'ctr' => 0.005, 'position' => 9.0],
         ]);
 
         $pageRepository = $this->createMock(PageRepository::class);
-        $pageRepository->method('getTitleAndSlug')
+        $pageRepository->expects(self::once())->method('getTitleAndSlug')
             ->with(7)
             ->willReturn(['title' => 'Vereinsabende', 'slug' => '/vereinsabende']);
 

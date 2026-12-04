@@ -36,10 +36,10 @@ class AccessibleSiteResolverTest extends TestCase
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
         $siteB = new Site('site-b', 2, ['base' => 'https://b.example.com/']);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$siteA, $siteB]);
 
-        $beUser = $this->createMock(BackendUserAuthentication::class);
+        $beUser = $this->createStub(BackendUserAuthentication::class);
         $beUser->method('isAdmin')->willReturn(true);
         $GLOBALS['BE_USER'] = $beUser;
 
@@ -55,14 +55,14 @@ class AccessibleSiteResolverTest extends TestCase
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
         $siteB = new Site('site-b', 2, ['base' => 'https://b.example.com/']);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$siteA, $siteB]);
 
-        $beUser = $this->createMock(BackendUserAuthentication::class);
+        $beUser = $this->createStub(BackendUserAuthentication::class);
         $beUser->method('isAdmin')->willReturn(false);
         $beUser->method('isInWebMount')->willReturnMap([
-            [1, '', null, null],
-            [2, '', null, 2],
+            [1, null],
+            [2, 2],
         ]);
         $GLOBALS['BE_USER'] = $beUser;
 
@@ -77,7 +77,7 @@ class AccessibleSiteResolverTest extends TestCase
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$siteA]);
 
         $GLOBALS['BE_USER'] = null;

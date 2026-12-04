@@ -16,11 +16,11 @@ class TopPagesDataProviderTest extends TestCase
     #[Test]
     public function getTopPagesDelegatesToPageRankingBuilder(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
         $summaryRepository = $this->createMock(SummaryRepository::class);
-        $summaryRepository->method('getTopPagesForSites')
+        $summaryRepository->expects(self::once())->method('getTopPagesForSites')
             ->with(['main'], 7, 10)
             ->willReturn([
                 ['page_id' => 8, 'pageviews' => 40],
@@ -28,7 +28,7 @@ class TopPagesDataProviderTest extends TestCase
             ]);
 
         $pageRankingBuilder = $this->createMock(PageRankingBuilder::class);
-        $pageRankingBuilder->method('build')
+        $pageRankingBuilder->expects(self::once())->method('build')
             ->with([8 => 40, 5 => 10])
             ->willReturn([
                 ['page_id' => 8, 'title' => 'Startseite', 'slug' => '/', 'pageviews' => 40, 'sharePercent' => 100],
@@ -49,14 +49,14 @@ class TopPagesDataProviderTest extends TestCase
     #[Test]
     public function returnsEmptyArrayWhenNoPagesFound(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getTopPagesForSites')->willReturn([]);
 
         $pageRankingBuilder = $this->createMock(PageRankingBuilder::class);
-        $pageRankingBuilder->method('build')->with([])->willReturn([]);
+        $pageRankingBuilder->expects(self::once())->method('build')->with([])->willReturn([]);
 
         $subject = new TopPagesDataProvider($summaryRepository, $siteResolver, $pageRankingBuilder);
 

@@ -8,8 +8,10 @@ use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
+use TYPO3\CMS\Core\Configuration\Features;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Routing\RequestContextFactory;
 use TYPO3\CMS\Core\Routing\SiteMatcher;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -87,7 +89,11 @@ class SearchConsoleUrlResolverTest extends FunctionalTestCase
     private function buildResolver(): SearchConsoleUrlResolver
     {
         return new SearchConsoleUrlResolver(
-            new SiteMatcher(GeneralUtility::makeInstance(SiteFinder::class)),
+            new SiteMatcher(
+                GeneralUtility::makeInstance(Features::class),
+                GeneralUtility::makeInstance(SiteFinder::class),
+                GeneralUtility::makeInstance(RequestContextFactory::class)
+            ),
             $this->get(ContentContextResolverRegistry::class)
         );
     }

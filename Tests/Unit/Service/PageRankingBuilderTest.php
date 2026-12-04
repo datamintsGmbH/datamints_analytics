@@ -14,7 +14,7 @@ class PageRankingBuilderTest extends TestCase
     #[Test]
     public function buildsSortedRowsWithShare(): void
     {
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getTitleAndSlug')
             ->willReturnMap([
                 [8, ['title' => 'Startseite', 'slug' => '/']],
@@ -38,7 +38,7 @@ class PageRankingBuilderTest extends TestCase
     #[Test]
     public function returnsEmptyArrayForEmptyInput(): void
     {
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $subject = new PageRankingBuilder($pageRepository);
 
         self::assertSame([], $subject->build([]));
@@ -47,7 +47,7 @@ class PageRankingBuilderTest extends TestCase
     #[Test]
     public function zeroPageviewsEverywhereYieldsZeroSharePercent(): void
     {
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getTitleAndSlug')
             ->willReturnMap([
                 [2, ['title' => 'A', 'slug' => '/a']],
@@ -65,7 +65,7 @@ class PageRankingBuilderTest extends TestCase
     #[Test]
     public function ascendingModeSortsLowestFirst(): void
     {
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getTitleAndSlug')
             ->willReturnMap([
                 [8, ['title' => 'Startseite', 'slug' => '/']],
@@ -83,7 +83,7 @@ class PageRankingBuilderTest extends TestCase
     #[Test]
     public function limitRestrictsResultCountAfterSorting(): void
     {
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getTitleAndSlug')
             ->willReturnMap([
                 [8, ['title' => 'Startseite', 'slug' => '/']],

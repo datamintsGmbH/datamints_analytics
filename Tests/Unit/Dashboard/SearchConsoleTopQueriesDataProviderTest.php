@@ -15,11 +15,11 @@ class SearchConsoleTopQueriesDataProviderTest extends TestCase
     #[Test]
     public function getQueriesReturnsSiteWideTopQueriesSortedByClicks(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
         $summaryRepository = $this->createMock(SummaryRepository::class);
-        $summaryRepository->method('getTopSearchQueriesSiteWide')
+        $summaryRepository->expects(self::once())->method('getTopSearchQueriesSiteWide')
             ->with(['main'], 28, 10)
             ->willReturn([
                 ['query' => 'hut weilheim', 'clicks' => 10, 'impressions' => 100, 'ctr' => 0.1, 'position' => 2.0],
@@ -33,10 +33,10 @@ class SearchConsoleTopQueriesDataProviderTest extends TestCase
     #[Test]
     public function getQueriesReturnsEmptyArrayWhenNoData(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getTopSearchQueriesSiteWide')->willReturn([]);
 
         $provider = new SearchConsoleTopQueriesDataProvider($summaryRepository, $siteResolver);

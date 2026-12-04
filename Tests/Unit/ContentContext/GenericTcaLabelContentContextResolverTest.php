@@ -19,7 +19,7 @@ class GenericTcaLabelContentContextResolverTest extends TestCase
             'routeEnhancers' => $routeEnhancers,
         ]);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
 
         return new GenericTcaLabelContentContextResolver($siteFinder);

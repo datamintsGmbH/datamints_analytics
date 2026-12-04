@@ -15,11 +15,11 @@ class SearchConsoleTrendChartDataProviderTest extends TestCase
     #[Test]
     public function getChartDataReturnsClicksAndImpressionsDatasetsFor28Days(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
         $summaryRepository = $this->createMock(SummaryRepository::class);
-        $summaryRepository->method('getSearchConsoleDailySeriesForSites')
+        $summaryRepository->expects(self::once())->method('getSearchConsoleDailySeriesForSites')
             ->with(['main'], 28)
             ->willReturn([
                 '2026-11-01' => ['clicks' => 3, 'impressions' => 30],
@@ -36,10 +36,10 @@ class SearchConsoleTrendChartDataProviderTest extends TestCase
     #[Test]
     public function getChartDataReturnsEmptyLabelsAndDatasetsWhenNoData(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getSearchConsoleDailySeriesForSites')->willReturn([]);
 
         $provider = new SearchConsoleTrendChartDataProvider($summaryRepository, $siteResolver);

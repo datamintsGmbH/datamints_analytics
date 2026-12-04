@@ -11,8 +11,10 @@ use Datamints\Analytics\SearchConsole\SearchConsoleImportService;
 use Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
+use TYPO3\CMS\Core\Configuration\Features;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Routing\RequestContextFactory;
 use TYPO3\CMS\Core\Routing\SiteMatcher;
 use TYPO3\CMS\Core\Site\Entity\SiteInterface;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -83,7 +85,11 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     private function buildResolver(): SearchConsoleUrlResolver
     {
         return new SearchConsoleUrlResolver(
-            new SiteMatcher(GeneralUtility::makeInstance(SiteFinder::class)),
+            new SiteMatcher(
+                GeneralUtility::makeInstance(Features::class),
+                GeneralUtility::makeInstance(SiteFinder::class),
+                GeneralUtility::makeInstance(RequestContextFactory::class)
+            ),
             $this->get(ContentContextResolverRegistry::class)
         );
     }
@@ -93,7 +99,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     {
         $site = $this->getSite();
 
-        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client = $this->createStub(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnMap([
             // Two rows for the SAME date+device bucket, with deliberately
             // different impression counts, so that an impressions-weighted
@@ -171,7 +177,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
 
         $fullPage = array_fill(0, 25000, ['keys' => ['2026-11-01', 'https://www.hut-weilheim.de/ueber-uns', 'q'], 'clicks' => 1.0, 'impressions' => 1.0, 'position' => 1.0]);
         $calls = [];
-        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client = $this->createStub(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnCallback(
             function (string $siteUrl, string $start, string $end, array $dimensions, int $rowLimit, int $startRow) use ($fullPage, &$calls) {
                 $calls[] = [$dimensions, $startRow];
@@ -228,7 +234,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
         $site = $this->getSite();
         $date = '2026-11-02';
 
-        $firstClient = $this->createMock(SearchConsoleClientInterface::class);
+        $firstClient = $this->createStub(SearchConsoleClientInterface::class);
         $firstClient->method('query')->willReturnMap([
             [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
             [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
@@ -247,7 +253,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
 
         // Second import of the SAME day: the page still has totals, but
         // the page-query call now returns nothing for it at all.
-        $secondClient = $this->createMock(SearchConsoleClientInterface::class);
+        $secondClient = $this->createStub(SearchConsoleClientInterface::class);
         $secondClient->method('query')->willReturnMap([
             [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
             [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
@@ -298,7 +304,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
             'slug' => '/neu',
         ]);
 
-        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client = $this->createStub(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnMap([
             [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
             [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,

@@ -15,11 +15,11 @@ class PageviewsChartDataProviderTest extends TestCase
     #[Test]
     public function getChartDataBuildsLabelsAndDataset(): void
     {
-        $siteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
         $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main']);
 
         $summaryRepository = $this->createMock(SummaryRepository::class);
-        $summaryRepository->method('getDailyPageviewsSeriesForSites')
+        $summaryRepository->expects(self::once())->method('getDailyPageviewsSeriesForSites')
             ->with(['main'], 30)
             ->willReturn(['2026-09-14' => 5, '2026-09-15' => 8]);
 

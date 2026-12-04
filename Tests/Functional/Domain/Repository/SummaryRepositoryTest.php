@@ -21,12 +21,18 @@ class SummaryRepositoryTest extends FunctionalTestCase
 
     private SummaryRepository $subject;
 
+    private int $twoDaysAgo;
+
+    private int $tenDaysAgo;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->subject = new SummaryRepository();
 
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $this->twoDaysAgo = (new \DateTimeImmutable('today -2 days'))->getTimestamp();
+        $this->tenDaysAgo = (new \DateTimeImmutable('today -10 days'))->getTimestamp();
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
         $connection->insert('tx_analytics_summary_page', [
             'day' => $today, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
@@ -45,6 +51,17 @@ class SummaryRepositoryTest extends FunctionalTestCase
         $siteConnection->insert('tx_analytics_summary_site', [
             'day' => $today, 'site_identifier' => 'main', 'pageviews' => 15, 'unique_visitors' => 9,
         ]);
+
+        // Fixture for the range queries: only today and twoDaysAgo lie inside the tested ranges.
+        foreach ([[$today, 10, 8], [$this->twoDaysAgo, 4, 3], [$this->tenDaysAgo, 999, 99]] as [$day, $pageviews, $uniqueVisitors]) {
+            $connection->insert('tx_analytics_summary_page', [
+                'day' => $day, 'site_identifier' => 'range-test-site', 'page_id' => 50, 'language_uid' => 0,
+                'content_namespace' => null, 'content_identifier' => null, 'pageviews' => $pageviews, 'unique_visitors' => $uniqueVisitors,
+            ]);
+            $siteConnection->insert('tx_analytics_summary_site', [
+                'day' => $day, 'site_identifier' => 'range-test-site', 'pageviews' => $pageviews, 'unique_visitors' => $uniqueVisitors,
+            ]);
+        }
 
         $deviceConnection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_device');
         $deviceConnection->insert('tx_analytics_summary_device', ['day' => $today, 'site_identifier' => 'main', 'page_id' => 8, 'device_type' => 'desktop', 'hits' => 6]);

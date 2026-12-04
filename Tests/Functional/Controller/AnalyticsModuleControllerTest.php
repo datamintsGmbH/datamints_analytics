@@ -12,9 +12,12 @@ use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
 use Datamints\Analytics\Service\PeakDetector;
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Page\PageRenderer;
@@ -70,7 +73,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         ]);
 
         $site = new Site('test-site', 8, ['base' => 'https://example.com/']);
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
         $accessibleSiteResolver = new AccessibleSiteResolver($siteFinder);
 
@@ -85,7 +88,8 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
             $accessibleSiteResolver,
             $siteFinder,
             GeneralUtility::makeInstance(UriBuilder::class),
-            new PeakDetector()
+            new PeakDetector(),
+            GeneralUtility::makeInstance(ComponentFactory::class)
         );
         $request = $this->createBackendRequest()->withQueryParams([]);
 
@@ -296,7 +300,8 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
      */
     private function setUpBackendUserAndLanguageService(): void
     {
-        $backendUser = $this->setUpBackendUserFromFixture(1);
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/be_users.csv');
+        $backendUser = $this->setUpBackendUser(1);
         $GLOBALS['LANG'] = GeneralUtility::makeInstance(LanguageServiceFactory::class)
             ->createFromUserPreferences($backendUser);
     }
@@ -310,7 +315,10 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
      */
     private function createBackendRequest(): ServerRequest
     {
-        $request = (new ServerRequest())->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+        $request = (new ServerRequest('https://typo3-testing.local/typo3/module/web/analytics', 'GET', 'php://input', [], ['HTTP_HOST' => 'typo3-testing.local', 'HTTPS' => 'on', 'SCRIPT_NAME' => '/typo3/index.php']))
+            ->withAttribute('normalizedParams', NormalizedParams::createFromServerParams(['HTTP_HOST' => 'typo3-testing.local', 'HTTPS' => 'on', 'SCRIPT_NAME' => '/typo3/index.php']))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('route', new Route('/module/web/analytics', ['packageName' => 'datamints/analytics']));
         $GLOBALS['TYPO3_REQUEST'] = $request;
 
         return $request;
