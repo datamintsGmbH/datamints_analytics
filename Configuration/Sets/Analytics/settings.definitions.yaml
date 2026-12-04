@@ -1,0 +1,50 @@
+categories:
+  analytics:
+    label: 'Analytics (datamints)'
+  analytics.engagement:
+    label: 'Engagement und Events'
+    parent: analytics
+
+settings:
+  analytics.engagement.enabled:
+    label: 'Engagement- und Event-Tracking aktivieren'
+    description: 'Aktiviert das optionale Tracking von Verweildauer, Scrolltiefe und Events. Wirkt nur, wenn Analytics für die Site aktiviert ist.'
+    type: bool
+    default: false
+    category: analytics.engagement
+  analytics.engagement.modules:
+    label: 'Module'
+    description: 'Aktive Module (erlaubt: engagement, events).'
+    type: stringlist
+    default: ['engagement', 'events']
+    category: analytics.engagement
+  analytics.engagement.consentMode:
+    label: 'Consent-Modus'
+    description: 'Bestimmt, wie das Tracking-Script bis zur Einwilligung zurückgehalten wird.'
+    type: string
+    default: manual
+    category: analytics.engagement
+    enum:
+      none: 'Kein Consent erforderlich'
+      cookiebot: 'Cookiebot'
+      usercentrics: 'Usercentrics'
+      custom: 'Eigene Attribute'
+      manual: 'Manuell (Script wird nicht automatisch geladen)'
+  analytics.engagement.consentService:
+    label: 'Consent-Service / Kategorie'
+    description: 'Name des Services bzw. der Kategorie im Consent-Tool (z. B. "statistics").'
+    type: string
+    default: ''
+    category: analytics.engagement
+  analytics.engagement.consentAttributes:
+    label: 'Eigene Script-Attribute'
+    description: 'Nur bei Modus "Eigene Attribute". Format: attr="wert" attr2="wert".'
+    type: string
+    default: ''
+    category: analytics.engagement
+  analytics.engagement.maxEventTypesPerDay:
+    label: 'Maximale Event-Typen pro Tag'
+    description: 'Begrenzt die Anzahl unterschiedlicher Event-Typen pro Tag und Site.'
+    type: int
+    default: 50
+    category: analytics.engagement
