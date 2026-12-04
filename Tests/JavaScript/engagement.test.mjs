@@ -332,3 +332,53 @@ test('onStopCalledOnRevocation', () => {
     core.push(['consent', false]);
     assert.equal(stopped, 1);
 });
+
+test('eventsOnlyConfigSendsNoTimeOrScrollEvenAfterHideShow', async () => {
+    const h = makeEnv();
+    h.config.modules = ['events'];
+    h.document.documentElement.scrollHeight = 800; // would report s=100 if scroll were measured
+    const core = createCore(h.env, h.config);
+    core.start();
+    h.clock.now = 3000;
+    h.document.visibilityState = 'hidden';
+    h.fire('document', 'visibilitychange');
+    h.clock.now = 5000;
+    h.document.visibilityState = 'visible';
+    h.fire('document', 'visibilitychange');
+    h.fire('window', 'pageshow');
+    h.clock.now = 9000;
+    core.push(['track', 'cta', 'click']);
+    h.fire('window', 'pagehide');
+    assert.equal(h.beacons.length, 2);
+    for (let i = 0; i < h.beacons.length; i++) {
+        const body = await h.body(i);
+        assert.equal('t' in body, false, 'beacon ' + i + ' must not contain t');
+        assert.equal('s' in body, false, 'beacon ' + i + ' must not contain s');
+        assert.equal(body.p, 12);
+        assert.ok(body.d > 0);
+    }
+    assert.deepEqual((await h.body(1)).e, [['cta', 'click']]);
+});
+
+test('eventsOnlyConfigSendsOneBeaconWithoutEventsThenOnlyWithEvents', async () => {
+    const h = makeEnv();
+    h.config.modules = ['events'];
+    createCore(h.env, h.config).start();
+    h.fire('window', 'pagehide');
+    h.fire('window', 'pageshow');
+    h.fire('window', 'pagehide');
+    assert.equal(h.beacons.length, 1, 'the first beacon marks the view as measured, repeats without events are skipped');
+});
+
+test('engagementOffDropsTimeAndScrollContributedByModules', async () => {
+    const h = makeEnv();
+    h.config.modules = ['events'];
+    const core = createCore(h.env, h.config);
+    core.start();
+    core.push(['use', (c) => c.onFlush(() => ({ t: 99, s: 99, x: 1 }))]);
+    h.fire('window', 'pagehide');
+    const body = await h.body();
+    assert.equal('t' in body, false);
+    assert.equal('s' in body, false);
+    assert.equal(body.x, 1);
+});

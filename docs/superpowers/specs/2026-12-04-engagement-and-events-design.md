@@ -127,6 +127,9 @@ Integration soll einfach sein und pro Site (Microsite) erfolgen.
   - Für die Zuordnung braucht der Server zusätzlich die Zeit seit dem Laden, gemessen über
     `performance.now()`. Sie ist nicht dasselbe wie die aktive Zeit und wird als eigenes Feld
     `d` mitgeschickt.
+  - Ohne Modul `engagement` misst das Script weder Zeit noch Scrolltiefe und lässt `t` und `s`
+    weg. Es sendet dann einen ersten Beacon (markiert den Pageview als gemessen) und danach nur
+    noch Beacons mit Events.
 - Keine Speicherung im Browser, kein Cookie.
 
 ### Blockierbarkeit / Consent
@@ -174,9 +177,12 @@ blockiert, ist vor der Implementierung zu prüfen und dann als Preset oder als D
   - Neuesten Event mit gleicher Site, `page_id`, `language_uid` und `visitor_hash` suchen, dessen `request_time` in `[loadTime − 10 s, loadTime + 10 s]` liegt (`loadTime = now − d`; das Hash-Datum nutzt die Serverzeitzone von `loadTime`).
   - **Kein Treffer → Beacon verwerfen.** Der Endpunkt legt nie Pageviews an.
 - Speichern:
-  - `UPDATE tx_analytics_event SET engaged_ms = GREATEST(engaged_ms, :t), max_scroll =
-    GREATEST(max_scroll, :s) WHERE uid = :uid`
-  - Eigene Events als Zeilen in einer neuen Rohtabelle mit Referenz auf `event_uid`
+  - Nach jedem Treffer `beacon_matched = 1`.
+  - Nur wenn `engagement` in den Modulen der Site ist (dann immer, auch `t` = 0 / `s` = 0 als
+    echte Messung): `UPDATE tx_analytics_event SET engaged_ms = GREATEST(COALESCE(engaged_ms, 0), :t),
+    max_scroll = GREATEST(COALESCE(max_scroll, 0), :s), beacon_matched = 1 WHERE uid = :uid`.
+    Sonst nur `beacon_matched = 1`.
+  - Nur wenn `events` in den Modulen der Site ist: eigene Events als Zeilen in einer neuen Rohtabelle mit Referenz auf `event_uid`
     (Site, Seite, Tag und Hash kommen von dort).
 - **Rate-Limit pro Besucher-Hash:** maximal 30 Beacons pro Minute (TYPO3 RateLimiter,
   Schlüssel = Site + `visitor_hash`). Darüber wird für den Rest des Fensters still verworfen.
@@ -211,8 +217,10 @@ deshalb verworfen.
 
 ### Datenmodell
 
-- `tx_analytics_event`: neue Spalten `engaged_ms` (int, NULL = kein Beacon) und `max_scroll`
+- `tx_analytics_event`: neue Spalten `engaged_ms` (int, NULL = nicht gemessen) und `max_scroll`
   (tinyint, NULL). NULL ist wichtig, damit „kein Consent“ von „0 s“ unterscheidbar bleibt.
+  Dazu `beacon_matched` (tinyint, 0/1): 1, sobald ein Beacon dem Pageview zugeordnet wurde –
+  unabhängig davon, welche Module aktiv sind. „Gemessen“ heißt „ein Beacon wurde zugeordnet“.
 - Neue Rohtabelle `tx_analytics_custom_event` (`event_uid`, `category`, `name`, `created`).
   Sie wird mit den Raw-Events gelöscht (`retentionDays`).
 - Aggregation (bestehender `AggregationTask`, gleiches Prinzip: Tag löschen und neu aufbauen):
@@ -226,7 +234,9 @@ deshalb verworfen.
     Konstanten und können später konfigurierbar werden.
   - Pro Site und Tag (`tx_analytics_summary_site`) und pro Seite und Tag
     (`tx_analytics_summary_page`) zusätzlich `measured_visitors` (eindeutige Besucher mit
-    mindestens einem Beacon). Das ist die Basis für Anteilswerte bei Events.
+    mindestens einem zugeordneten Beacon, `beacon_matched = 1`). Das ist die Basis für
+    Anteilswerte bei Events. Da eigene Events nur mit zugeordneten Beacons gespeichert werden,
+    ist `event_visitors` ⊂ `measured_visitors` und der Anteil nie über 100 %.
   - Neue Tabelle `tx_analytics_summary_custom_event` (`day`, `site_identifier`, `page_id`,
     `category`, `name`, `hits`, `unique_visitors`).
   - Der Task fängt Fehler pro Tag und pro Site ab, loggt sie und macht mit dem nächsten Tag
@@ -241,13 +251,19 @@ Besucher** (also mit Consent). Dadurch hängen sie nicht von der Consent-Rate ab
 
 | Kennzahl | Formel |
 |---|---|
-| Ø aktive Zeit / Median | über `engaged_ms` der Views mit Beacon |
+| Gemessene Besucher (`measured_visitors`) | eindeutige Besucher mit `beacon_matched = 1` |
+| Ø aktive Zeit / Median | über `engaged_ms` der Views mit `engaged_ms IS NOT NULL` |
 | Absprungrate (gemessen) | `bounces_measured / sessions_measured` |
 | davon gelesen | `bounces_engaged / bounces_measured` |
 | Scrolltiefe-Trichter | `scroll_X / engaged_views` |
 | Anteil Besucher mit Event (Site) | Besucher mit ≥ 1 Event / `measured_visitors` (Site) |
 | Anteil Besucher der Seite (Ranking) | `unique_visitors` des Events auf der Seite / `measured_visitors` der Seite |
 | Messbasis-Hinweis | `engaged_views / pageviews` |
+
+Engaged Views, Summen, Median, Scrolltiefe und die gemessene Absprungrate bleiben auf
+`engaged_ms IS NOT NULL` definiert (nur Views mit Modul `engagement`). Die Basis der
+Event-Anteile ist dagegen `beacon_matched = 1`, damit auch Sites mit nur dem Modul `events`
+korrekte Anteile ≤ 100 % erhalten.
 
 Event-**Anzahlen** sind absolute gemessene Werte. Hochgerechnet wird nicht, eine eigene
 „Messabdeckung“-Statistik gibt es nicht; beides hat der User verworfen. Bleiben soll nur der

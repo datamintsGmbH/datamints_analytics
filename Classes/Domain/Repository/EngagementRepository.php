@@ -43,12 +43,29 @@ class EngagementRepository
         return $result === false ? null : (int)$result;
     }
 
+    /**
+     * Marks the pageview as measured (a beacon was matched) without engagement values.
+     */
+    public function markBeaconMatched(int $eventUid): void
+    {
+        $this->connection('tx_analytics_event')->executeStatement(
+            'UPDATE tx_analytics_event SET beacon_matched = 1 WHERE uid = :uid',
+            ['uid' => $eventUid],
+            ['uid' => Connection::PARAM_INT]
+        );
+    }
+
+    /**
+     * Stores engagement values (never decreasing) and marks the beacon as matched.
+     * 0 is a real measurement and replaces NULL.
+     */
     public function applyEngagement(int $eventUid, int $engagedMs, int $maxScroll): void
     {
         $this->connection('tx_analytics_event')->executeStatement(
             'UPDATE tx_analytics_event
              SET engaged_ms = GREATEST(COALESCE(engaged_ms, 0), :ms),
-                 max_scroll = GREATEST(COALESCE(max_scroll, 0), :scroll)
+                 max_scroll = GREATEST(COALESCE(max_scroll, 0), :scroll),
+                 beacon_matched = 1
              WHERE uid = :uid',
             ['ms' => $engagedMs, 'scroll' => $maxScroll, 'uid' => $eventUid],
             ['ms' => Connection::PARAM_INT, 'scroll' => Connection::PARAM_INT, 'uid' => Connection::PARAM_INT]

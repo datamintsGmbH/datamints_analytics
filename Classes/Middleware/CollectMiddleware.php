@@ -146,11 +146,17 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
             return;
         }
 
-        if ($payload->engagedMs > 0 || $payload->maxScroll > 0) {
+        // A matched beacon marks the view as measured. Time and scroll depth are
+        // only written if the engagement module is on (then 0 is a real value).
+        if (in_array('engagement', $settings->modules, true)) {
             $this->engagementRepository->applyEngagement($eventUid, $payload->engagedMs, $payload->maxScroll);
+        } else {
+            $this->engagementRepository->markBeaconMatched($eventUid);
         }
 
-        $this->storeEvents($payload, $settings, $siteIdentifier, $eventUid, $now);
+        if (in_array('events', $settings->modules, true)) {
+            $this->storeEvents($payload, $settings, $siteIdentifier, $eventUid, $now);
+        }
     }
 
     private function limiter(int $limit): RateLimiterFactory

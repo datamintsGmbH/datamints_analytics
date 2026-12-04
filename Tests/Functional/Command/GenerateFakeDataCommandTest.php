@@ -60,6 +60,8 @@ class GenerateFakeDataCommandTest extends FunctionalTestCase
         self::assertGreaterThan(0, $this->countRows('tx_analytics_event', 'engaged_ms IS NOT NULL AND is_bot = 0'));
         self::assertSame(0, $this->countRows('tx_analytics_event', 'is_bot = 1 AND engaged_ms IS NOT NULL'));
         self::assertSame(0, $this->countRows('tx_analytics_event', 'engaged_ms > 900000'));
+        self::assertSame(0, $this->countRows('tx_analytics_event', 'engaged_ms IS NOT NULL AND beacon_matched = 0'));
+        self::assertSame(0, $this->countRows('tx_analytics_event', 'engaged_ms IS NULL AND beacon_matched = 1'));
         self::assertSame(0, $this->countRows('tx_analytics_event', 'max_scroll IS NOT NULL AND max_scroll NOT IN (25, 50, 75, 100)'));
         self::assertGreaterThan(0, $this->countRows('tx_analytics_custom_event'));
 

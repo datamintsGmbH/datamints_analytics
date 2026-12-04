@@ -442,14 +442,16 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame([], $this->subject->getSearchConsolePageStatsSiteWide([], 7));
     }
 
-    private function insertEvent(string $site, int $time, int $pageId, string $visitor, ?int $engagedMs = null, ?int $maxScroll = null, int $isBot = 0, ?string $ns = null, ?string $ident = null): int
+    private function insertEvent(string $site, int $time, int $pageId, string $visitor, ?int $engagedMs = null, ?int $maxScroll = null, int $isBot = 0, ?string $ns = null, ?string $ident = null, ?bool $beaconMatched = null): int
     {
+        // Rows with engagement values always had a matched beacon.
+        $beaconMatched ??= $engagedMs !== null;
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
         $connection->insert('tx_analytics_event', [
             'request_time' => $time, 'site_identifier' => $site, 'page_id' => $pageId, 'language_uid' => 0,
             'url_path' => '/p', 'visitor_hash' => $visitor, 'referrer_type' => 'direct', 'device_type' => 'desktop',
             'is_bot' => $isBot, 'engaged_ms' => $engagedMs, 'max_scroll' => $maxScroll,
-            'content_namespace' => $ns, 'content_identifier' => $ident,
+            'content_namespace' => $ns, 'content_identifier' => $ident, 'beacon_matched' => (int)$beaconMatched,
         ]);
 
         return (int)$connection->lastInsertId();
@@ -538,6 +540,34 @@ class SummaryRepositoryTest extends FunctionalTestCase
         $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
             ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
         self::assertSame(3, (int)$site['event_visitors']);
+    }
+
+    #[Test]
+    public function measuredVisitorsCountMatchedBeaconsEvenWithoutEngagementValues(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        // events-only site: beacons matched, engagement never measured
+        $a = $this->insertEvent('agg', $day + 10, 7, 'a', null, null, 0, null, null, true);
+        $this->insertEvent('agg', $day + 20, 7, 'b', null, null, 0, null, null, true);
+        $this->insertEvent('agg', $day + 30, 8, 'b', null, null, 0, null, null, true);
+        // no beacon at all (no consent)
+        $this->insertEvent('agg', $day + 40, 7, 'c');
+        $this->insertCustomEvent('agg', $a, 'cta', 'click', $day + 10);
+
+        $this->subject->rebuildDay($day, 'agg');
+
+        $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
+            ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
+        self::assertSame(2, (int)$site['measured_visitors']);
+        self::assertSame(1, (int)$site['event_visitors']);
+        self::assertSame(0, (int)$site['engaged_views']);
+        self::assertLessThanOrEqual((int)$site['measured_visitors'], (int)$site['event_visitors'], 'event share must not exceed 100 %');
+
+        $page = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')
+            ->select(['*'], 'tx_analytics_summary_page', ['site_identifier' => 'agg', 'day' => $day, 'page_id' => 7])->fetchAssociative();
+        self::assertSame(2, (int)$page['measured_visitors']);
+        self::assertSame(0, (int)$page['engaged_views']);
+        self::assertSame(3, (int)$page['pageviews']);
     }
 
     #[Test]

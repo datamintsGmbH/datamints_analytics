@@ -16,9 +16,22 @@ every site:
 3. It deletes expired raw data and `tx_analytics_visitor_seen` entries (see
    [Privacy](Privacy.md#deletion)).
 
-Engagement values reach `tx_analytics_event` through the beacon endpoint (columns `engaged_ms` and
-`max_scroll`, `NULL` = not measured); the aggregation then reads them like all other columns. The
-median of the active time is calculated in PHP per page and day.
+If a day or a site fails (e.g. a database error), the task logs the error and continues with the
+next day and site. Expired raw data is deleted for every site in any case. The task then reports
+the failure to the scheduler.
+
+Engagement values reach `tx_analytics_event` through the beacon endpoint; the aggregation then
+reads them like all other columns:
+
+- `beacon_matched` = 1 as soon as a beacon was matched to the page view (with the engagement
+  module, the events module or both). This defines **measured visitors** (`measured_visitors`:
+  unique visitors with at least one matched beacon), the base of all event shares.
+- `engaged_ms` and `max_scroll` are only written if the engagement module is enabled; `NULL` = not
+  measured, `0` = measured as 0. Engaged views, active time, scroll depth and the measured bounce
+  rate are based on `engaged_ms IS NOT NULL`.
+
+The median of the active time is calculated in PHP per page and day. `engaged_ms_sum` is a
+`bigint`.
 
 ## Tables
 

@@ -36,7 +36,7 @@ class CollectMiddlewareTest extends FunctionalTestCase
         'typo3conf/ext/datamints_analytics',
     ];
 
-    private function site(bool $enabled = true, int $maxTypes = 50): Site
+    private function site(bool $enabled = true, int $maxTypes = 50, array $modules = ['engagement', 'events']): Site
     {
         return new Site('main', 1, [
             'base' => 'https://www.example.com/',
@@ -44,6 +44,7 @@ class CollectMiddlewareTest extends FunctionalTestCase
         ], SiteSettings::create(new Settings([
             'analytics.engagement.enabled' => $enabled,
             'analytics.engagement.maxEventTypesPerDay' => $maxTypes,
+            'analytics.engagement.modules' => $modules,
         ])));
     }
 
@@ -349,5 +350,54 @@ class CollectMiddlewareTest extends FunctionalTestCase
     public function rejectsOriginWithDifferentPort(): void
     {
         $this->assertUntouched($this->request($this->beacon(), ['Origin' => 'https://www.example.com:8443']));
+    }
+
+    #[Test]
+    public function matchedBeaconIsMarkedAndUnmatchedRowsStayUnmarked(): void
+    {
+        $matched = $this->insertEvent(self::T - 6);
+        $other = $this->insertEvent(self::T - 600);
+        $this->process($this->request($this->beacon()));
+        self::assertSame(1, (int)$this->row($matched)['beacon_matched']);
+        self::assertSame(0, (int)$this->row($other)['beacon_matched']);
+    }
+
+    #[Test]
+    public function zeroMeasurementIsStoredAsRealValue(): void
+    {
+        $uid = $this->insertEvent(self::T - 6);
+        $this->process($this->request($this->beacon(['t' => 0, 's' => 0])));
+        $row = $this->row($uid);
+        self::assertSame(1, (int)$row['beacon_matched']);
+        self::assertNotNull($row['engaged_ms']);
+        self::assertSame(0, (int)$row['engaged_ms']);
+        self::assertNotNull($row['max_scroll']);
+        self::assertSame(0, (int)$row['max_scroll']);
+    }
+
+    #[Test]
+    public function eventsOnlySiteStoresEventsButNoEngagement(): void
+    {
+        $uid = $this->insertEvent(self::T - 6);
+        $site = $this->site(true, 50, ['events']);
+        $this->process($this->request($this->beacon(['e' => [['cta', 'click']]]), [], 'POST', '/_analytics/collect', $site));
+        $row = $this->row($uid);
+        self::assertNull($row['engaged_ms']);
+        self::assertNull($row['max_scroll']);
+        self::assertSame(1, (int)$row['beacon_matched']);
+        self::assertSame(1, $this->rows('tx_analytics_custom_event'));
+    }
+
+    #[Test]
+    public function engagementOnlySiteIgnoresEvents(): void
+    {
+        $uid = $this->insertEvent(self::T - 6);
+        $site = $this->site(true, 50, ['engagement']);
+        $this->process($this->request($this->beacon(['e' => [['cta', 'click']]]), [], 'POST', '/_analytics/collect', $site));
+        $row = $this->row($uid);
+        self::assertSame(5000, (int)$row['engaged_ms']);
+        self::assertSame(40, (int)$row['max_scroll']);
+        self::assertSame(1, (int)$row['beacon_matched']);
+        self::assertSame(0, $this->rows('tx_analytics_custom_event'));
     }
 }

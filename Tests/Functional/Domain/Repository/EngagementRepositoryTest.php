@@ -81,6 +81,19 @@ class EngagementRepositoryTest extends FunctionalTestCase
         $row = $this->fetchEvent(1);
         self::assertSame(5000, (int)$row['engaged_ms']);
         self::assertSame(75, (int)$row['max_scroll']);
+        self::assertSame(1, (int)$row['beacon_matched']);
+    }
+
+    #[Test]
+    public function markBeaconMatchedLeavesEngagementNull(): void
+    {
+        $this->insertEvent(1000);
+        (new EngagementRepository())->markBeaconMatched(1);
+
+        $row = $this->fetchEvent(1);
+        self::assertSame(1, (int)$row['beacon_matched']);
+        self::assertNull($row['engaged_ms']);
+        self::assertNull($row['max_scroll']);
     }
 
     #[Test]
@@ -91,6 +104,7 @@ class EngagementRepositoryTest extends FunctionalTestCase
         $row = $this->fetchEvent(1);
         self::assertNull($row['engaged_ms']);
         self::assertNull($row['max_scroll']);
+        self::assertSame(0, (int)$row['beacon_matched']);
     }
 
     #[Test]

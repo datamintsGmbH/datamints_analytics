@@ -16,6 +16,7 @@ CREATE TABLE tx_analytics_event (
 	is_bot tinyint(1) unsigned NOT NULL DEFAULT 0,
 	engaged_ms int(11) unsigned DEFAULT NULL,
 	max_scroll tinyint(3) unsigned DEFAULT NULL,
+	beacon_matched tinyint(1) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
 	KEY site_day (site_identifier, request_time),

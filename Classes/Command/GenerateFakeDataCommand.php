@@ -135,7 +135,7 @@ class GenerateFakeDataCommand extends Command
         $columns = [
             'request_time', 'site_identifier', 'page_id', 'language_uid', 'url_path', 'visitor_hash',
             'stable_visitor_hash', 'referrer_host', 'referrer_type', 'device_type', 'browser',
-            'content_namespace', 'content_identifier', 'is_bot', 'engaged_ms', 'max_scroll',
+            'content_namespace', 'content_identifier', 'is_bot', 'engaged_ms', 'max_scroll', 'beacon_matched',
         ];
 
         // Popularity weight per page: the first pages get most of the entries.
@@ -186,7 +186,7 @@ class GenerateFakeDataCommand extends Command
                     $rows[] = [
                         $time, $siteIdentifier, $pages[$pageIndex]['uid'], 0, $pages[$pageIndex]['slug'], $visitorHash,
                         $stableVisitorHash, $referrer['host'], $referrer['type'], $userAgent['device'], $userAgent['browser'],
-                        null, null, 0, $engagement['engaged_ms'], $engagement['max_scroll'],
+                        null, null, 0, $engagement['engaged_ms'], $engagement['max_scroll'], (int)($engagement['engaged_ms'] !== null),
                     ];
                 }
             }
@@ -197,7 +197,7 @@ class GenerateFakeDataCommand extends Command
                 $pageIndex = array_rand($pages);
                 $rows[] = [
                     $dayStart + random_int(0, 86399), $siteIdentifier, $pages[$pageIndex]['uid'], 0, $pages[$pageIndex]['slug'],
-                    bin2hex(random_bytes(8)), bin2hex(random_bytes(8)), null, 'direct', 'desktop', 'other', null, null, 1, null, null,
+                    bin2hex(random_bytes(8)), bin2hex(random_bytes(8)), null, 'direct', 'desktop', 'other', null, null, 1, null, null, 0,
                 ];
             }
 

@@ -1327,7 +1327,7 @@ class SummaryRepository
                 COUNT(engaged_ms), COALESCE(SUM(engaged_ms), 0),
                 COALESCE(SUM(max_scroll >= 25), 0), COALESCE(SUM(max_scroll >= 50), 0),
                 COALESCE(SUM(max_scroll >= 75), 0), COALESCE(SUM(max_scroll >= 100), 0),
-                COUNT(DISTINCT CASE WHEN engaged_ms IS NOT NULL THEN visitor_hash END)
+                COUNT(DISTINCT CASE WHEN beacon_matched = 1 THEN visitor_hash END)
              FROM tx_analytics_event
              WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
              GROUP BY page_id, language_uid, content_namespace, content_identifier',
@@ -1394,7 +1394,7 @@ class SummaryRepository
             'INSERT INTO tx_analytics_summary_site
                 (day, site_identifier, pageviews, unique_visitors, measured_visitors, engaged_views, event_visitors)
              SELECT :day, site_identifier, COUNT(*), COUNT(DISTINCT visitor_hash),
-                COUNT(DISTINCT CASE WHEN engaged_ms IS NOT NULL THEN visitor_hash END),
+                COUNT(DISTINCT CASE WHEN beacon_matched = 1 THEN visitor_hash END),
                 COUNT(engaged_ms),
                 COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM tx_analytics_custom_event ce WHERE ce.event_uid = tx_analytics_event.uid) THEN visitor_hash END)
              FROM tx_analytics_event

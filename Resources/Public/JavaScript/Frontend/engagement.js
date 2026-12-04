@@ -81,7 +81,7 @@
             if (doc.visibilityState === 'hidden') {
                 pauseClock();
                 flush();
-            } else if (visibleSince === null) {
+            } else if (has('engagement') && visibleSince === null) {
                 visibleSince = now();
             }
         }
@@ -150,7 +150,7 @@
         }
 
         function onPageShow() {
-            if (active && doc.visibilityState === 'visible' && visibleSince === null) {
+            if (active && has('engagement') && doc.visibilityState === 'visible' && visibleSince === null) {
                 visibleSince = now();
             }
         }
@@ -233,9 +233,13 @@
             if (!active) {
                 return;
             }
-            var t = Math.round(engagedMs + (visibleSince !== null ? now() - visibleSince : 0));
+            var measure = has('engagement');
+            var t = measure ? Math.round(engagedMs + (visibleSince !== null ? now() - visibleSince : 0)) : 0;
+            var s = measure ? currentScroll() : 0;
             var sent = events.splice(0);
-            var signature = t + ':' + currentScroll();
+            // Without the engagement module the signature stays constant: the first
+            // beacon marks the view as measured, later ones only carry events.
+            var signature = measure ? t + ':' + s : '';
             if (!sent.length && signature === lastSent) {
                 return;
             }
@@ -251,8 +255,13 @@
             });
             payload.p = config.pageId;
             payload.l = config.languageId;
-            payload.t = t;
-            payload.s = currentScroll();
+            if (measure) {
+                payload.t = t;
+                payload.s = s;
+            } else {
+                delete payload.t;
+                delete payload.s;
+            }
             payload.d = Math.round(now());
             payload.e = sent;
             send(JSON.stringify(payload));
