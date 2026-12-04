@@ -679,4 +679,87 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertCount(1, $result);
         self::assertNull($result[0]['share']);
     }
+    private function insertSummaryCustomEvent(string $site, int $day, int $pageId, string $category, string $name, int $hits, int $visitors): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $day, 'site_identifier' => $site, 'page_id' => $pageId, 'category' => $category, 'name' => $name,
+            'hits' => $hits, 'unique_visitors' => $visitors,
+        ]);
+    }
+
+    #[Test]
+    public function getCustomEventTotalsForSiteKeepsSitesApartAndSupportsOffset(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $previous = (new \DateTimeImmutable('today -9 days'))->getTimestamp();
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 3);
+        $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'click', 2, 2);
+        $this->insertSummaryCustomEvent('site-b', $today, 1, 'cta', 'click', 100, 50);
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'download', 'pdf', 9, 4);
+        $this->insertSummaryCustomEvent('site-a', $previous, 1, 'cta', 'click', 40, 20);
+
+        $current = $this->subject->getCustomEventTotalsForSite('site-a', 7);
+        $before = $this->subject->getCustomEventTotalsForSite('site-a', 7, 8);
+
+        self::assertSame([
+            ['category' => 'download', 'name' => 'pdf', 'hits' => 9, 'unique_visitors' => 4],
+            ['category' => 'cta', 'name' => 'click', 'hits' => 7, 'unique_visitors' => 5],
+        ], $current);
+        self::assertSame([['category' => 'cta', 'name' => 'click', 'hits' => 40, 'unique_visitors' => 20]], $before);
+    }
+
+    #[Test]
+    public function getVisitorsWithEventAndMeasuredVisitorsForSiteSumDailyValuesPerSite(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        $old = (new \DateTimeImmutable('today -30 days'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site');
+        foreach ([['site-a', $today, 10, 4], ['site-a', $yesterday, 6, 1], ['site-a', $old, 99, 99], ['site-b', $today, 1000, 500]] as [$site, $day, $measured, $withEvent]) {
+            $connection->insert('tx_analytics_summary_site', [
+                'day' => $day, 'site_identifier' => $site, 'measured_visitors' => $measured, 'event_visitors' => $withEvent,
+            ]);
+        }
+
+        self::assertSame(16, $this->subject->getMeasuredVisitorsForSite('site-a', 7));
+        self::assertSame(5, $this->subject->getVisitorsWithEventForSite('site-a', 7));
+        self::assertSame(99, $this->subject->getMeasuredVisitorsForSite('site-a', 7, 29));
+        self::assertSame(0, $this->subject->getVisitorsWithEventForSite('unknown', 7));
+    }
+
+    #[Test]
+    public function getDailyCustomEventSeriesByCategoryGroupsByCategoryAndDay(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 3);
+        $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'other', 2, 2);
+        $this->insertSummaryCustomEvent('site-a', $yesterday, 1, 'download', 'pdf', 9, 4);
+        $this->insertSummaryCustomEvent('site-b', $today, 1, 'cta', 'click', 100, 50);
+
+        $series = $this->subject->getDailyCustomEventSeriesByCategory('site-a', 7);
+
+        self::assertSame(['cta' => [date('Y-m-d', $today) => 7], 'download' => [date('Y-m-d', $yesterday) => 9]], $series);
+    }
+
+    #[Test]
+    public function getPagesForCustomEventRanksPagesWithShareOfPageVisitors(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pages = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        $pages->insert('tx_analytics_summary_page', ['day' => $today, 'site_identifier' => 'site-a', 'page_id' => 1, 'language_uid' => 0, 'measured_visitors' => 8]);
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 2);
+        $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'click', 9, 3);
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'other', 50, 40);
+        $this->insertSummaryCustomEvent('site-b', $today, 3, 'cta', 'click', 70, 30);
+
+        $result = $this->subject->getPagesForCustomEvent('site-a', 'cta', 'click', 7);
+
+        self::assertCount(2, $result);
+        self::assertSame(2, $result[0]['page_id']);
+        self::assertSame(9, $result[0]['hits']);
+        self::assertNull($result[0]['share']);
+        self::assertSame(1, $result[1]['page_id']);
+        self::assertEqualsWithDelta(0.25, $result[1]['share'], 0.0001);
+    }
 }

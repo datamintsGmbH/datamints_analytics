@@ -370,6 +370,163 @@ class SummaryRepository
     }
 
     /**
+     * Custom events of one site (event names of different sites are never merged), most
+     * frequent first. Summed over all pages and days of the window.
+     *
+     * @return list<array{category: string, name: string, hits: int, unique_visitors: int}>
+     */
+    public function getCustomEventTotalsForSite(string $siteIdentifier, int $days, int $offsetDays = 0): array
+    {
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
+        $rows = $queryBuilder
+            ->selectLiteral('category', 'name', 'SUM(hits) AS hits', 'SUM(unique_visitors) AS unique_visitors')
+            ->from('tx_analytics_summary_custom_event')
+            ->where(
+                $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->groupBy('category', 'name')
+            ->orderBy('hits', 'DESC')
+            ->addOrderBy('category', 'ASC')
+            ->addOrderBy('name', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        return array_map(
+            static fn (array $row): array => [
+                'category' => (string)$row['category'],
+                'name' => (string)$row['name'],
+                'hits' => (int)$row['hits'],
+                'unique_visitors' => (int)$row['unique_visitors'],
+            ],
+            $rows
+        );
+    }
+
+    /**
+     * Sum of the daily visitor counts with at least one event (like the other unique-visitor sums).
+     */
+    public function getVisitorsWithEventForSite(string $siteIdentifier, int $days, int $offsetDays = 0): int
+    {
+        return $this->sumSiteColumnForPeriod('event_visitors', $siteIdentifier, $days, $offsetDays);
+    }
+
+    /**
+     * Sum of the daily visitor counts with measurement consent.
+     */
+    public function getMeasuredVisitorsForSite(string $siteIdentifier, int $days, int $offsetDays = 0): int
+    {
+        return $this->sumSiteColumnForPeriod('measured_visitors', $siteIdentifier, $days, $offsetDays);
+    }
+
+    private function sumSiteColumnForPeriod(string $column, string $siteIdentifier, int $days, int $offsetDays): int
+    {
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_site')->createQueryBuilder();
+
+        return (int)($queryBuilder
+            ->selectLiteral('SUM(' . $column . ')')
+            ->from('tx_analytics_summary_site')
+            ->where(
+                $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->executeQuery()
+            ->fetchOne() ?: 0);
+    }
+
+    /**
+     * @return array<string, array<string,int>> category => Y-m-d => hits (days without events are absent)
+     */
+    public function getDailyCustomEventSeriesByCategory(string $siteIdentifier, int $days): array
+    {
+        [$from, $to] = $this->periodBounds($days, 0);
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
+        $rows = $queryBuilder
+            ->selectLiteral('category', 'day', 'SUM(hits) AS hits')
+            ->from('tx_analytics_summary_custom_event')
+            ->where(
+                $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->groupBy('category', 'day')
+            ->orderBy('category', 'ASC')
+            ->addOrderBy('day', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $series = [];
+        foreach ($rows as $row) {
+            $series[(string)$row['category']][(new \DateTimeImmutable('@' . $row['day']))->format('Y-m-d')] = (int)$row['hits'];
+        }
+
+        return $series;
+    }
+
+    /**
+     * Pages on which one event of a site occurred, most hits first. share is the event's unique
+     * visitors relative to the page's measured visitors (both summed); null without measured visitors.
+     *
+     * @return list<array{page_id: int, hits: int, share: ?float}>
+     */
+    public function getPagesForCustomEvent(string $siteIdentifier, string $category, string $name, int $days): array
+    {
+        [$from, $to] = $this->periodBounds($days, 0);
+        $pool = GeneralUtility::makeInstance(ConnectionPool::class);
+
+        $eventQuery = $pool->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
+        $rows = $eventQuery
+            ->selectLiteral('page_id', 'SUM(hits) AS hits', 'SUM(unique_visitors) AS unique_visitors')
+            ->from('tx_analytics_summary_custom_event')
+            ->where(
+                $eventQuery->expr()->eq('site_identifier', $eventQuery->createNamedParameter($siteIdentifier)),
+                $eventQuery->expr()->eq('category', $eventQuery->createNamedParameter($category)),
+                $eventQuery->expr()->eq('name', $eventQuery->createNamedParameter($name)),
+                $eventQuery->expr()->gte('day', $eventQuery->createNamedParameter($from, Connection::PARAM_INT)),
+                $eventQuery->expr()->lt('day', $eventQuery->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->groupBy('page_id')
+            ->orderBy('hits', 'DESC')
+            ->addOrderBy('page_id', 'ASC')
+            ->executeQuery()
+            ->fetchAllAssociative();
+        if ($rows === []) {
+            return [];
+        }
+
+        $pageQuery = $pool->getConnectionForTable('tx_analytics_summary_page')->createQueryBuilder();
+        $measured = $pageQuery
+            ->selectLiteral('page_id', 'SUM(measured_visitors) AS measured_visitors')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $pageQuery->expr()->eq('site_identifier', $pageQuery->createNamedParameter($siteIdentifier)),
+                $pageQuery->expr()->in('page_id', $pageQuery->createNamedParameter(array_map('intval', array_column($rows, 'page_id')), Connection::PARAM_INT_ARRAY)),
+                $pageQuery->expr()->gte('day', $pageQuery->createNamedParameter($from, Connection::PARAM_INT)),
+                $pageQuery->expr()->lt('day', $pageQuery->createNamedParameter($to, Connection::PARAM_INT))
+            )
+            ->groupBy('page_id')
+            ->executeQuery()
+            ->fetchAllKeyValue();
+
+        return array_map(
+            static function (array $row) use ($measured): array {
+                $visitors = (int)($measured[$row['page_id']] ?? 0);
+
+                return [
+                    'page_id' => (int)$row['page_id'],
+                    'hits' => (int)$row['hits'],
+                    'share' => $visitors > 0 ? (int)$row['unique_visitors'] / $visitors : null,
+                ];
+            },
+            $rows
+        );
+    }
+
+    /**
      * @return array{0: int, 1: int} first day bucket (inclusive) and end (exclusive) of a window of $days + 1 buckets
      */
     private function periodBounds(int $days, int $offsetDays): array
