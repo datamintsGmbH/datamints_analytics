@@ -30,6 +30,10 @@ all data stays in your own TYPO3 database.
 - **Google Search Console (optional)**: clicks, impressions, CTR, position and search queries per
   page, imported daily through a service account – no extra library required
   ([Search Console](Documentation/SearchConsole.md)).
+- **Engagement and events (optional, off by default)**: active time, scroll depth, "read"
+  bounces and custom events from `data-analytics-event` attributes, measured only after consent
+  with a small cookieless script ([Configuration](Documentation/Configuration.md#engagement-and-events),
+  [Privacy](Documentation/Privacy.md#optional-engagement-and-event-tracking)).
 - **Fits into the backend**: dashboard widgets, a chart above the page module and full
   dark mode support.
 
@@ -67,13 +71,13 @@ Details, including the installation from the TER: [Installation](Documentation/I
 | Topic | Contents |
 |---|---|
 | [Installation](Documentation/Installation.md) | Requirements, Composer and TER installation, scheduler tasks |
-| [Configuration](Documentation/Configuration.md) | Site configuration, extension configuration, excluded pages |
+| [Configuration](Documentation/Configuration.md) | Site configuration, extension configuration, excluded pages, engagement and consent modes |
 | [Backend](Documentation/Backend.md) | Analytics module, yearly report, page module, dashboard widgets |
 | [Google Search Console](Documentation/SearchConsole.md) | Step-by-step connection via service account, backfill, troubleshooting |
-| [Privacy](Documentation/Privacy.md) | What is stored and what is not, visitor hashes, data deletion |
+| [Privacy](Documentation/Privacy.md) | What is stored and what is not, visitor hashes, engagement tracking and consent, data deletion |
 | [Aggregation & data model](Documentation/DataModel.md) | How raw hits become statistics, database tables |
-| [Extending](Documentation/Extending.md) | Own record titles for RouteEnhancer detail pages |
-| [Development](Documentation/Development.md) | Test data, running the tests, notes on the TYPO3 14 migration |
+| [Extending](Documentation/Extending.md) | Own record titles for RouteEnhancer detail pages, events and own modules for the engagement script |
+| [Development](Documentation/Development.md) | Test data, running the tests (PHP and JavaScript), notes on the TYPO3 14 migration |
 
 ## Requirements
 
@@ -90,7 +94,8 @@ The backend module and the widgets are currently available in **German** only.
 
 ## Known limitations
 
-- No time on page or scroll depth – that would require a client script.
+- Time on page and scroll depth need the optional engagement script and are only available for
+  visitors who gave consent; without it the extension stays purely server-side.
 - Pages delivered entirely from a cache in front of TYPO3 (static file cache, CDN) never reach
   the middleware and are not counted.
 - Identical IP and user agent (e.g. identical devices behind one NAT) count as one visitor.

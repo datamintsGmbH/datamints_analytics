@@ -16,19 +16,25 @@ every site:
 3. It deletes expired raw data and `tx_analytics_visitor_seen` entries (see
    [Privacy](Privacy.md#deletion)).
 
+Engagement values reach `tx_analytics_event` through the beacon endpoint (columns `engaged_ms` and
+`max_scroll`, `NULL` = not measured); the aggregation then reads them like all other columns. The
+median of the active time is calculated in PHP per page and day.
+
 ## Tables
 
 | Table | Contents |
 |---|---|
 | `tx_analytics_event` | Raw data, one row per page view (deleted after `retentionDays`) |
-| `tx_analytics_summary_site` | Page views and unique visitors per day and site |
-| `tx_analytics_summary_page` | Page views and unique visitors per day, page, language and RouteEnhancer context |
+| `tx_analytics_custom_event` | Raw data of custom events (optional engagement tracking), one row per event with a reference to the page view (deleted after `retentionDays`) |
+| `tx_analytics_summary_site` | Page views and unique visitors per day and site, plus measured visitors, engaged views and visitors with an event |
+| `tx_analytics_summary_page` | Page views and unique visitors per day, page, language and RouteEnhancer context, plus engagement: engaged views, active time (sum, median), scroll steps 25/50/75/100 and measured visitors |
+| `tx_analytics_summary_custom_event` | Custom events per day, page, category and name: hits and unique visitors |
 | `tx_analytics_summary_referrer` | Hits per referrer type and host |
 | `tx_analytics_summary_device` | Hits per device type (`desktop`, `mobile`, `tablet`) |
 | `tx_analytics_summary_browser` | Hits per browser category |
 | `tx_analytics_summary_language` | Hits per language |
 | `tx_analytics_summary_traffic` | Hits split into bots and humans |
-| `tx_analytics_summary_bounce` | Entries ("sessions") and bounces per entry page |
+| `tx_analytics_summary_bounce` | Entries ("sessions") and bounces per entry page, plus the measured subset and bounces that were nevertheless engaged ("read") |
 | `tx_analytics_summary_visitor_type` | New and returning visitors |
 | `tx_analytics_summary_transition` | Page transitions (from page → to page) |
 | `tx_analytics_visitor_seen` | First and last day seen per `stable_visitor_hash` (deleted when the visitor has not returned for `retentionDays` days) |

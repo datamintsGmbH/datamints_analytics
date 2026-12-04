@@ -170,8 +170,7 @@ blockiert, ist vor der Implementierung zu prüfen und dann als Preset oder als D
   - `t`, `d` und `s` werden auf plausible Bereiche begrenzt, z. B. `t` ≤ 4 h, `s` 0–100
 - **Zuordnung:**
   - `visitor_hash` neu berechnen (`VisitorHashService`, gleicher Tag).
-  - Neuesten Event mit gleicher Site, `page_id`, `language_uid` und `visitor_hash` suchen,
-    dessen `request_time` in `[now − d − Toleranz, now]` liegt. Toleranz z. B. 10 s.
+  - Neuesten Event mit gleicher Site, `page_id`, `language_uid` und `visitor_hash` suchen, dessen `request_time` in `[loadTime − 10 s, loadTime + 10 s]` liegt (`loadTime = now − d`; das Hash-Datum nutzt die Serverzeitzone von `loadTime`).
   - **Kein Treffer → Beacon verwerfen.** Der Endpunkt legt nie Pageviews an.
 - Speichern:
   - `UPDATE tx_analytics_event SET engaged_ms = GREATEST(engaged_ms, :t), max_scroll =

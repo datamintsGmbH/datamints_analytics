@@ -66,3 +66,19 @@ counted), run the aggregation task manually and open *Content > Analytics*.
 
 Testing with `curl`? Pass a browser user agent (`curl -A "Mozilla/5.0 …"`), otherwise the request
 is correctly classified as a bot.
+
+## 6. Optional: enable engagement and events
+
+For time on page, scroll depth and custom events, add the set as a dependency of your site in
+`config/sites/<site>/config.yaml`:
+
+```yaml
+dependencies:
+  - datamints/analytics
+```
+
+Then configure it in `config/sites/<site>/settings.yaml` or in the *Sites > Settings* module
+(see [Configuration](Configuration.md#engagement-and-events)); the feature is **off** until
+`analytics.engagement.enabled` is set. Also run the core scheduler task *Caching framework
+garbage collection* so the rate limiter cache is cleaned up, and read
+[Privacy](Privacy.md#optional-engagement-and-event-tracking) first.

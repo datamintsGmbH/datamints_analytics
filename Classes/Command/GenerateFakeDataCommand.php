@@ -28,7 +28,8 @@ class GenerateFakeDataCommand extends Command
             ->setDescription('Generates fake analytics events for local testing and aggregates them.')
             ->addOption('site', null, InputOption::VALUE_REQUIRED, 'Site identifier to generate data for', 'main')
             ->addOption('days', null, InputOption::VALUE_REQUIRED, 'How many past days (including today) to generate data for', '30')
-            ->addOption('page', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Page UID(s) to generate data for (repeatable). If omitted, real pages are auto-detected from the "pages" table.');
+            ->addOption('page', null, InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, 'Page UID(s) to generate data for (repeatable). If omitted, real pages are auto-detected from the "pages" table.')
+            ->addOption('with-engagement', null, InputOption::VALUE_NONE, 'Also generate engagement data (active time, scroll depth) and custom events, as if the optional engagement script were active.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -48,7 +49,7 @@ class GenerateFakeDataCommand extends Command
 
         $io->writeln(sprintf('Generating fake events for %d page(s) over %d day(s) on site "%s"...', count($pages), $days, $siteIdentifier));
 
-        $eventCount = $this->insertFakeEvents($pages, $siteIdentifier, $days);
+        $eventCount = $this->insertFakeEvents($pages, $siteIdentifier, $days, (bool)$input->getOption('with-engagement'));
         $io->writeln(sprintf('Inserted %d fake events.', $eventCount));
 
         $this->aggregate($siteIdentifier, $days);
@@ -119,9 +120,12 @@ class GenerateFakeDataCommand extends Command
      * so trends, outlier markers, bounce rate, follow-up pages and the yearly
      * report all have something to show. About 8 % of the hits are bots.
      *
+     * With $withEngagement, about 60 % of the human views additionally get
+     * active time and scroll depth, and about 8 % one or two custom events.
+     *
      * @param array<int, array{uid: int, slug: string}> $pages
      */
-    private function insertFakeEvents(array $pages, string $siteIdentifier, int $days): int
+    private function insertFakeEvents(array $pages, string $siteIdentifier, int $days, bool $withEngagement = false): int
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
         $userAgentPool = $this->userAgentPool();
@@ -131,7 +135,7 @@ class GenerateFakeDataCommand extends Command
         $columns = [
             'request_time', 'site_identifier', 'page_id', 'language_uid', 'url_path', 'visitor_hash',
             'stable_visitor_hash', 'referrer_host', 'referrer_type', 'device_type', 'browser',
-            'content_namespace', 'content_identifier', 'is_bot',
+            'content_namespace', 'content_identifier', 'is_bot', 'engaged_ms', 'max_scroll',
         ];
 
         // Popularity weight per page: the first pages get most of the entries.
@@ -153,6 +157,7 @@ class GenerateFakeDataCommand extends Command
             }
             $visitorCount = (int)round($baseVisitorsPerDay * $factor);
             $rows = [];
+            $rowEvents = [];
 
             for ($visitor = 0; $visitor < $visitorCount; $visitor++) {
                 $userAgent = $userAgentPool[array_rand($userAgentPool)];
@@ -174,10 +179,14 @@ class GenerateFakeDataCommand extends Command
                         $referrer = ['type' => 'internal', 'host' => $internalHost];
                         $time += random_int(10, 120);
                     }
+                    $engagement = $withEngagement ? $this->engagementFor() : ['engaged_ms' => null, 'max_scroll' => null, 'events' => []];
+                    if ($engagement['events'] !== []) {
+                        $rowEvents[count($rows)] = [$time, $engagement['events']];
+                    }
                     $rows[] = [
                         $time, $siteIdentifier, $pages[$pageIndex]['uid'], 0, $pages[$pageIndex]['slug'], $visitorHash,
                         $stableVisitorHash, $referrer['host'], $referrer['type'], $userAgent['device'], $userAgent['browser'],
-                        null, null, 0,
+                        null, null, 0, $engagement['engaged_ms'], $engagement['max_scroll'],
                     ];
                 }
             }
@@ -188,10 +197,29 @@ class GenerateFakeDataCommand extends Command
                 $pageIndex = array_rand($pages);
                 $rows[] = [
                     $dayStart + random_int(0, 86399), $siteIdentifier, $pages[$pageIndex]['uid'], 0, $pages[$pageIndex]['slug'],
-                    bin2hex(random_bytes(8)), bin2hex(random_bytes(8)), null, 'direct', 'desktop', 'other', null, null, 1,
+                    bin2hex(random_bytes(8)), bin2hex(random_bytes(8)), null, 'direct', 'desktop', 'other', null, null, 1, null, null,
                 ];
             }
 
+            foreach ($rows as $index => $row) {
+                if (!isset($rowEvents[$index])) {
+                    continue;
+                }
+                // Rows with custom events are inserted one by one: their uid is needed as reference.
+                $connection->insert('tx_analytics_event', array_combine($columns, $row));
+                $eventUid = (int)$connection->lastInsertId();
+                [$created, $events] = $rowEvents[$index];
+                foreach ($events as [$category, $name]) {
+                    $connection->insert('tx_analytics_custom_event', [
+                        'event_uid' => $eventUid,
+                        'site_identifier' => $siteIdentifier,
+                        'category' => $category,
+                        'name' => $name,
+                        'created' => $created + random_int(1, 30),
+                    ]);
+                }
+                unset($rows[$index]);
+            }
             foreach (array_chunk($rows, 500) as $chunk) {
                 $connection->bulkInsert('tx_analytics_event', $chunk, $columns);
             }
@@ -199,6 +227,56 @@ class GenerateFakeDataCommand extends Command
         }
 
         return $eventCount;
+    }
+
+    /**
+     * Engagement of one human view: about 60 % are measured (log-normal active
+     * time, median about 45 s, at most 15 min), deeper scrolling tends to go with
+     * longer time; about 8 % additionally trigger one or two custom events
+     * (those views are always measured, events travel with the beacon).
+     *
+     * @return array{engaged_ms: ?int, max_scroll: ?int, events: array<int, array{0: string, 1: string}>}
+     */
+    private function engagementFor(): array
+    {
+        $hasEvents = random_int(1, 1000) <= 80;
+        if (!$hasEvents && random_int(1, 1000) > 565) {
+            return ['engaged_ms' => null, 'max_scroll' => null, 'events' => []];
+        }
+
+        $uniform1 = (random_int(1, 1000000)) / 1000001;
+        $uniform2 = (random_int(1, 1000000)) / 1000001;
+        $normal = sqrt(-2 * log($uniform1)) * cos(2 * M_PI * $uniform2);
+        $median = 45000;
+        $engagedMs = (int)min(900000, max(1000, round($median * exp($normal))));
+
+        $depth = 0.45 + 0.25 * log($engagedMs / $median) + (random_int(-250, 250) / 1000);
+        $maxScroll = [25, 50, 75, 100][min(3, max(0, (int)floor($depth * 4)))];
+
+        $events = [];
+        if ($hasEvents) {
+            $catalog = $this->eventCatalog();
+            $count = random_int(1, 2);
+            foreach ((array)array_rand($catalog, $count) as $key) {
+                $events[] = $catalog[$key];
+            }
+        }
+
+        return ['engaged_ms' => $engagedMs, 'max_scroll' => $maxScroll, 'events' => $events];
+    }
+
+    /**
+     * @return array<int, array{0: string, 1: string}> category, name
+     */
+    private function eventCatalog(): array
+    {
+        return [
+            ['download', 'projektbroschuere-pdf'],
+            ['download', 'referenzliste'],
+            ['kontakt', 'kontakt-cta'],
+            ['projekt', 'galerie-oeffnen'],
+            ['karriere', 'stellenanzeige'],
+        ];
     }
 
     /**
