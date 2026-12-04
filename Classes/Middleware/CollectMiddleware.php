@@ -16,9 +16,10 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerAwareInterface;
 use Psr\Log\LoggerAwareTrait;
+use Datamints\Analytics\RateLimiter\RateLimitStorage;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use TYPO3\CMS\Core\Clock\SystemClock;
 use TYPO3\CMS\Core\Http\Response;
-use TYPO3\CMS\Core\RateLimiter\RateLimiterFactory;
 use TYPO3\CMS\Core\Site\Entity\Site;
 
 /**
@@ -41,8 +42,10 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
         private readonly VisitorHashService $visitorHashService,
         private readonly BotDetectionService $botDetectionService,
         private readonly EngagementRepository $engagementRepository,
-        private readonly RateLimiterFactory $rateLimiterFactory,
-        ?ClockInterface $clock = null
+        private readonly RateLimitStorage $rateLimitStorage,
+        ?ClockInterface $clock = null,
+        private readonly int $visitorLimit = 30,
+        private readonly int $ipLimit = 300
     ) {
         $this->clock = $clock ?? new SystemClock();
     }
@@ -57,7 +60,7 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
         try {
             $this->collect($request, $site);
         } catch (\Throwable $exception) {
-            $this->logger?->error('Analytics collect failed: ' . $exception->getMessage());
+            $this->logger?->error('Analytics collect failed: ' . $exception->getMessage(), ['exception' => $exception]);
         }
 
         return new Response('php://temp', 204);
@@ -113,15 +116,14 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
         $now = $this->clock->now()->getTimestamp();
         $loadTime = $now - (int)ceil($payload->sinceLoadMs / 1000);
         // Same hash as the pageview: derived from the load time, server timezone.
-        $hash = $this->visitorHashService->hash($ip, $userAgent, $siteIdentifier, new \DateTimeImmutable('@' . $loadTime));
+        $hash = $this->visitorHashService->hash($ip, $userAgent, $siteIdentifier, (new \DateTimeImmutable('@' . $loadTime))->setTimezone(new \DateTimeZone(date_default_timezone_get())));
 
-        $limiter = $this->rateLimiterFactory->createLimiter([
-            'id' => 'analytics-collect',
-            'policy' => 'fixed_window',
-            'limit' => 30,
-            'interval' => '1 minute',
-        ], $siteIdentifier . ':' . $hash);
-        if (!$limiter->consume(1)->isAccepted()) {
+        // Both limits must accept; no raw IP is used as key.
+        $ipKey = $siteIdentifier . ':' . $this->visitorHashService->stableHash($ip, '', $siteIdentifier);
+        if (
+            !$this->limiter($this->visitorLimit)->create($siteIdentifier . ':' . $hash)->consume(1)->isAccepted()
+            || !$this->limiter($this->ipLimit)->create($ipKey)->consume(1)->isAccepted()
+        ) {
             return;
         }
 
@@ -142,6 +144,16 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
         }
 
         $this->storeEvents($payload, $settings, $siteIdentifier, $eventUid, $now);
+    }
+
+    private function limiter(int $limit): RateLimiterFactory
+    {
+        return new RateLimiterFactory([
+            'id' => 'analytics-collect-' . $limit,
+            'policy' => 'fixed_window',
+            'limit' => $limit,
+            'interval' => '1 minute',
+        ], $this->rateLimitStorage);
     }
 
     private function storeEvents(
@@ -179,16 +191,24 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
         if ($source === '') {
             $source = $request->getHeaderLine('Referer');
         }
-        $sourceHost = strtolower((string)parse_url($source, PHP_URL_HOST));
+        $parts = parse_url($source);
+        $sourceHost = strtolower((string)($parts['host'] ?? ''));
         if ($sourceHost === '') {
             return false;
         }
-        $siteHost = $site->getBase()->getHost();
-        if ($siteHost === '') {
-            $siteHost = $request->getUri()->getHost();
-        }
+        $base = $site->getBase();
+        $siteHost = $base->getHost() !== '' ? $base->getHost() : $request->getUri()->getHost();
+        $siteScheme = $base->getHost() !== '' ? $base->getScheme() : $request->getUri()->getScheme();
+        $sitePort = $base->getHost() !== '' ? $base->getPort() : $request->getUri()->getPort();
 
-        return $sourceHost === strtolower($siteHost);
+        return $sourceHost === strtolower($siteHost)
+            && $this->effectivePort($parts['scheme'] ?? '', $parts['port'] ?? null)
+                === $this->effectivePort($siteScheme, $sitePort);
+    }
+
+    private function effectivePort(string $scheme, ?int $port): int
+    {
+        return $port ?? (strtolower($scheme) === 'http' ? 80 : 443);
     }
 
     private function readBody(ServerRequestInterface $request): string

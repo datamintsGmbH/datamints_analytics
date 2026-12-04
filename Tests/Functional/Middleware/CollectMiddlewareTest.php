@@ -72,7 +72,22 @@ class CollectMiddlewareTest extends FunctionalTestCase
         };
     }
 
-    private function subject(int $now = self::T): CollectMiddleware
+    private string $originalTimezone = 'UTC';
+
+    protected function setUp(): void
+    {
+        $this->originalTimezone = date_default_timezone_get();
+        parent::setUp();
+        $this->get(\TYPO3\CMS\Core\Cache\CacheManager::class)->getCache('datamints_analytics_ratelimit')->flush();
+    }
+
+    protected function tearDown(): void
+    {
+        date_default_timezone_set($this->originalTimezone);
+        parent::tearDown();
+    }
+
+    private function subject(int $now = self::T, int $ipLimit = 300): CollectMiddleware
     {
         $clock = new class($now) implements ClockInterface {
             public function __construct(private int $now) {}
@@ -85,8 +100,10 @@ class CollectMiddlewareTest extends FunctionalTestCase
             $this->get(VisitorHashService::class),
             $this->get(\Datamints\Analytics\Service\BotDetectionService::class),
             $this->get(\Datamints\Analytics\Domain\Repository\EngagementRepository::class),
-            $this->get(\TYPO3\CMS\Core\RateLimiter\RateLimiterFactory::class),
-            $clock
+            $this->get(\Datamints\Analytics\RateLimiter\RateLimitStorage::class),
+            $clock,
+            30,
+            $ipLimit
         );
     }
 
@@ -267,5 +284,70 @@ class CollectMiddlewareTest extends FunctionalTestCase
         self::assertSame(5000, (int)$this->row($uid)['engaged_ms']);
         $this->process($this->request($this->beacon(['t' => 9000])), $subject);
         self::assertSame(5000, (int)$this->row($uid)['engaged_ms']);
+    }
+
+    #[Test]
+    public function rateLimitsPerIpAcrossUserAgents(): void
+    {
+        $subject = $this->subject(self::T, 5);
+        $uids = [];
+        for ($i = 0; $i < 6; $i++) {
+            $ua = self::UA . ' v' . $i;
+            $hash = $this->get(VisitorHashService::class)->hash(self::IP, $ua, 'main', new \DateTimeImmutable('@' . (self::T - 6)));
+            $uids[] = $this->insertEvent(self::T - 6, $hash);
+            $this->process($this->request($this->beacon(), ['User-Agent' => $ua]), $subject);
+        }
+        $engaged = array_map(fn(int $uid): int => (int)$this->row($uid)['engaged_ms'], $uids);
+        self::assertSame([5000, 5000, 5000, 5000, 5000, 0], $engaged);
+    }
+
+    #[Test]
+    public function matchesPageviewInLocalTimezoneDayBetweenLocalAndUtcMidnight(): void
+    {
+        date_default_timezone_set('Europe/Berlin');
+        // 00:30 Berlin on the day after self::T's local date = previous day in UTC.
+        $local = (new \DateTimeImmutable('2027-01-15 00:30:00', new \DateTimeZone('Europe/Berlin')))->getTimestamp();
+        $hash = $this->get(VisitorHashService::class)->hash(self::IP, self::UA, 'main', (new \DateTimeImmutable('@' . $local))->setTimezone(new \DateTimeZone('Europe/Berlin')));
+        $uid = $this->insertEvent($local, $hash);
+        $this->process($this->request($this->beacon(['d' => 6000])), $this->subject($local + 6));
+        self::assertSame(5000, (int)$this->row($uid)['engaged_ms']);
+    }
+
+    #[Test]
+    public function acceptsRefererWhenOriginMissing(): void
+    {
+        $uid = $this->insertEvent(self::T - 6);
+        $request = $this->request($this->beacon())->withoutHeader('Origin')->withHeader('Referer', 'https://www.example.com/news/x');
+        $this->process($request);
+        self::assertSame(5000, (int)$this->row($uid)['engaged_ms']);
+    }
+
+    #[Test]
+    public function rejectsWhenOriginAndRefererMissing(): void
+    {
+        $this->assertUntouched($this->request($this->beacon())->withoutHeader('Origin'));
+    }
+
+    #[Test]
+    public function rejectsOversizedBody(): void
+    {
+        $body = json_encode($this->beacon());
+        $body .= str_repeat(' ', 4097 - strlen($body));
+        self::assertSame(4097, strlen($body));
+        $this->assertUntouched($this->request($body));
+    }
+
+    #[Test]
+    public function acceptsSameOriginFetchMetadata(): void
+    {
+        $uid = $this->insertEvent(self::T - 6);
+        $this->process($this->request($this->beacon(), ['Sec-Fetch-Site' => 'same-origin']));
+        self::assertSame(5000, (int)$this->row($uid)['engaged_ms']);
+    }
+
+    #[Test]
+    public function rejectsOriginWithDifferentPort(): void
+    {
+        $this->assertUntouched($this->request($this->beacon(), ['Origin' => 'https://www.example.com:8443']));
     }
 }
