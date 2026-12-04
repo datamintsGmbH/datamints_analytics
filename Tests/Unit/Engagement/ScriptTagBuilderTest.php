@@ -102,6 +102,29 @@ final class ScriptTagBuilderTest extends TestCase
     }
 
     #[Test]
+    public function mixedCaseOverrideAttemptsAreRejected(): void
+    {
+        $attributes = ScriptTagBuilder::build(
+            $this->settings('custom', '', 'SRC="//evil.example/a.js" Data-Page-Id="999" ID="evil" Data-Endpoint="//evil" TYPE="text/javascript" Data-Consent="none" DEFER="no" data-ok="1"'),
+            self::ENDPOINT,
+            12,
+            3
+        );
+
+        self::assertSame('12', $attributes['data-page-id']);
+        self::assertSame('dm-analytics', $attributes['id']);
+        self::assertSame(self::ENDPOINT, $attributes['data-endpoint']);
+        self::assertSame('text/plain', $attributes['type']);
+        self::assertSame('defer', $attributes['defer']);
+        self::assertSame('1', $attributes['data-ok']);
+        foreach (array_keys($attributes) as $key) {
+            self::assertSame(strtolower($key), $key);
+        }
+        self::assertArrayNotHasKey('src', $attributes);
+        self::assertArrayNotHasKey('data-consent', $attributes);
+    }
+
+    #[Test]
     public function customAttributesAreIgnoredInOtherModes(): void
     {
         $attributes = ScriptTagBuilder::build($this->settings('cookiebot', '', 'data-ccm19="x"'), self::ENDPOINT, 1, 0);

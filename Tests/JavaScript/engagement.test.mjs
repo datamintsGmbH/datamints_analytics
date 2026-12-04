@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { createCore, isSlug } = require('../../Resources/Public/JavaScript/Frontend/engagement.js');
+const { createCore, isSlug, boot } = require('../../Resources/Public/JavaScript/Frontend/engagement.js');
 
 function makeEnv(options = {}) {
     const listeners = [];
@@ -232,4 +232,103 @@ test('modulesSettingLimitsFeatures', () => {
     createCore(h.env, h.config).start();
     assert.equal(h.observers.length, 0);
     assert.ok(h.listeners.some((l) => l.type === 'click'));
+});
+
+test('throwingModuleDoesNotBreakQueue', async () => {
+    const h = makeEnv();
+    h.config.manual = true;
+    const core = createCore(h.env, h.config);
+    core.start();
+    let okRan = false;
+    [
+        ['use', () => { throw new Error('boom'); }],
+        ['use', () => { okRan = true; }],
+        ['consent', true],
+        ['track', 'a', 'b'],
+    ].forEach((c) => core.push(c));
+    assert.equal(okRan, true);
+    h.fire('window', 'pagehide');
+    assert.deepEqual((await h.body()).e, [['a', 'b']]);
+});
+
+test('commandsQueuedBetweenBootAndIdleAreProcessed', async () => {
+    const h = makeEnv();
+    const attrs = { 'data-endpoint': '/_analytics/collect', 'data-page-id': '12', 'data-language-id': '0', 'data-modules': 'engagement,events', 'data-consent': 'manual' };
+    const script = { getAttribute: (n) => attrs[n] ?? null };
+    const idle = [];
+    h.window.dmAnalytics = [['track', 'x', 'before-boot']];
+    h.window.performance = h.env.performance;
+    h.window.Blob = Blob;
+    h.window.IntersectionObserver = h.env.IntersectionObserver;
+    h.window.requestIdleCallback = (cb) => idle.push(cb);
+    const doc = { ...h.document, currentScript: script };
+    boot(doc, h.window, h.env.navigator);
+    // page code replaces the array after boot but before idle
+    h.window.dmAnalytics = h.window.dmAnalytics || [];
+    h.window.dmAnalytics = [];
+    h.window.dmAnalytics.push(['consent', true]);
+    h.window.dmAnalytics.push(['track', 'a', 'b']);
+    assert.equal(idle.length, 1);
+    idle[0]();
+    assert.equal(typeof h.window.dmAnalytics.push, 'function');
+    h.fire('window', 'pagehide');
+    assert.deepEqual((await h.body()).e, [['a', 'b']]);
+});
+
+test('markersFollowDocumentGrowth', async () => {
+    class RO {
+        constructor(cb) { this.cb = cb; RO.last = this; this.disconnected = false; }
+        observe(el) { this.el = el; }
+        disconnect() { this.disconnected = true; }
+    }
+    const h = makeEnv({ ResizeObserver: RO });
+    h.document.documentElement.scrollHeight = 800; // fits the viewport at idle
+    const core = createCore(h.env, h.config);
+    core.start();
+    assert.equal(h.appended[1].style.top, '399px');
+    h.document.documentElement.scrollHeight = 8000; // content grew
+    RO.last.cb();
+    assert.equal(h.appended[0].style.top, '1999px');
+    assert.equal(h.appended[3].style.top, '7999px');
+    h.fire('window', 'pagehide');
+    assert.equal((await h.body()).s, 0, 'no longer fits the viewport');
+    core.push(['consent', false]);
+    assert.equal(RO.last.disconnected, true);
+});
+
+test('markersFallBackToLoadEventWithoutResizeObserver', () => {
+    const h = makeEnv();
+    createCore(h.env, h.config).start();
+    h.document.documentElement.scrollHeight = 2000;
+    h.fire('window', 'load');
+    assert.equal(h.appended[3].style.top, '1999px');
+});
+
+test('bfcacheTimeIsNotCounted', async () => {
+    const h = makeEnv();
+    const core = createCore(h.env, h.config);
+    core.start();
+    h.clock.now = 3000;
+    h.fire('window', 'pagehide'); // entering bfcache while still "visible"
+    h.clock.now = 60000;
+    h.fire('window', 'pageshow');
+    h.clock.now = 61000;
+    h.fire('window', 'pagehide');
+    assert.equal((await h.body(0)).t, 2000);
+    assert.equal((await h.body(1)).t, 3000);
+});
+
+test('onStopCalledOnRevocation', () => {
+    const h = makeEnv();
+    h.config.manual = true;
+    const core = createCore(h.env, h.config);
+    core.start();
+    let stopped = 0;
+    core.push(['use', (c) => {
+        c.onStop(() => { throw new Error('x'); });
+        c.onStop(() => { stopped++; });
+    }]);
+    core.push(['consent', true]);
+    core.push(['consent', false]);
+    assert.equal(stopped, 1);
 });

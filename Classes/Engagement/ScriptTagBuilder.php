@@ -29,17 +29,18 @@ final class ScriptTagBuilder
 
         $custom = [];
         if ($settings->consentMode === 'custom') {
-            $custom = array_diff_key($settings->consentAttributes, array_flip(self::RESERVED));
+            $custom = array_diff_key(array_change_key_case($settings->consentAttributes, CASE_LOWER), array_flip(self::RESERVED));
         }
 
-        // Internal attributes come last so that nothing configurable can override them.
-        return $custom + $consent + [
+        // Internal attributes first: on duplicate keys the left side wins, and
+        // custom keys are lowercased and filtered, so nothing configurable can override them.
+        return [
             'defer' => 'defer',
             'id' => 'dm-analytics',
             'data-endpoint' => $endpoint,
             'data-page-id' => (string)$pageId,
             'data-language-id' => (string)$languageId,
             'data-modules' => implode(',', $settings->modules),
-        ];
+        ] + $consent + $custom;
     }
 }

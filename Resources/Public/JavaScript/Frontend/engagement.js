@@ -24,12 +24,15 @@
         var started = false;
         var events = [];
         var flushers = [];
-        var pendingModules = [];
+        var stoppers = [];
+        var modules = [];
         var engagedMs = 0;
         var visibleSince = null;
         var maxScroll = 0;
         var observer = null;
         var markers = [];
+        var resizeObserver = null;
+        var layoutHeight = 0;
         var lastSent = null;
 
         function has(module) {
@@ -53,7 +56,19 @@
             }
         }
 
-        var core = { track: track, onFlush: onFlush, config: config };
+        function onStop(fn) {
+            if (typeof fn === 'function') {
+                stoppers.push(fn);
+            }
+        }
+
+        var core = { track: track, onFlush: onFlush, onStop: onStop, config: config };
+
+        function runModule(fn) {
+            try {
+                fn(core);
+            } catch (e) { /* a broken module must not break the others */ }
+        }
 
         function pauseClock() {
             if (visibleSince !== null) {
@@ -80,12 +95,18 @@
             track(el.getAttribute('data-analytics-category') || 'default', el.getAttribute('data-analytics-event'));
         }
 
-        function setUpScrollDepth() {
+        function layoutMarkers() {
             var height = doc.documentElement.scrollHeight;
-            if (height <= win.innerHeight) {
-                maxScroll = 100;
+            if (height === layoutHeight) {
                 return;
             }
+            layoutHeight = height;
+            markers.forEach(function (marker, i) {
+                marker.style.top = Math.max(0, Math.round(height * SCROLL_STEPS[i] / 100) - 1) + 'px';
+            });
+        }
+
+        function setUpScrollDepth() {
             if (typeof env.IntersectionObserver !== 'function') {
                 return;
             }
@@ -102,12 +123,36 @@
                 var el = doc.createElement('div');
                 el.setAttribute('aria-hidden', 'true');
                 el.style.cssText = 'position:absolute;left:0;width:1px;height:1px;pointer-events:none;';
-                el.style.top = Math.max(0, Math.round(height * pct / 100) - 1) + 'px';
-                doc.body.appendChild(el);
                 markers.push(el);
                 byElement.set(el, pct);
+            });
+            layoutMarkers();
+            markers.forEach(function (el) {
+                doc.body.appendChild(el);
                 observer.observe(el);
             });
+            if (typeof env.ResizeObserver === 'function') {
+                resizeObserver = new env.ResizeObserver(layoutMarkers);
+                resizeObserver.observe(doc.documentElement);
+            } else {
+                win.addEventListener('load', layoutMarkers);
+            }
+        }
+
+        function currentScroll() {
+            // A page that fits the viewport right now counts as fully read.
+            return doc.documentElement.scrollHeight <= win.innerHeight ? 100 : maxScroll;
+        }
+
+        function onPageHide() {
+            pauseClock();
+            flush();
+        }
+
+        function onPageShow() {
+            if (active && doc.visibilityState === 'visible' && visibleSince === null) {
+                visibleSince = now();
+            }
         }
 
         function activate() {
@@ -125,10 +170,9 @@
                 doc.addEventListener('click', onClick, { passive: true, capture: true });
             }
             doc.addEventListener('visibilitychange', onVisibility);
-            win.addEventListener('pagehide', flush);
-            pendingModules.splice(0).forEach(function (fn) {
-                fn(core);
-            });
+            win.addEventListener('pagehide', onPageHide);
+            win.addEventListener('pageshow', onPageShow);
+            modules.forEach(runModule);
         }
 
         function deactivate() {
@@ -138,11 +182,24 @@
             active = false;
             doc.removeEventListener('click', onClick, { capture: true });
             doc.removeEventListener('visibilitychange', onVisibility);
-            win.removeEventListener('pagehide', flush);
+            win.removeEventListener('pagehide', onPageHide);
+            win.removeEventListener('pageshow', onPageShow);
+            win.removeEventListener('load', layoutMarkers);
             if (observer) {
                 observer.disconnect();
                 observer = null;
             }
+            if (resizeObserver) {
+                resizeObserver.disconnect();
+                resizeObserver = null;
+            }
+            stoppers.splice(0).forEach(function (fn) {
+                try {
+                    fn();
+                } catch (e) { /* ignore */ }
+            });
+            flushers = [];
+            layoutHeight = 0;
             markers.splice(0).forEach(function (el) {
                 el.remove();
             });
@@ -178,7 +235,7 @@
             }
             var t = Math.round(engagedMs + (visibleSince !== null ? now() - visibleSince : 0));
             var sent = events.splice(0);
-            var signature = t + ':' + maxScroll;
+            var signature = t + ':' + currentScroll();
             if (!sent.length && signature === lastSent) {
                 return;
             }
@@ -195,7 +252,7 @@
             payload.p = config.pageId;
             payload.l = config.languageId;
             payload.t = t;
-            payload.s = maxScroll;
+            payload.s = currentScroll();
             payload.d = Math.round(now());
             payload.e = sent;
             send(JSON.stringify(payload));
@@ -210,6 +267,12 @@
         }
 
         function push(command) {
+            try {
+                dispatch(command);
+            } catch (e) { /* one failing command must not stop the queue */ }
+        }
+
+        function dispatch(command) {
             if (!command || typeof command[0] !== 'string') {
                 return;
             }
@@ -219,10 +282,9 @@
                     break;
                 case 'use':
                     if (typeof command[1] === 'function') {
+                        modules.push(command[1]);
                         if (active) {
-                            command[1](core);
-                        } else {
-                            pendingModules.push(command[1]);
+                            runModule(command[1]);
                         }
                     }
                     break;
@@ -245,7 +307,7 @@
         return { push: push, start: start, track: track, onFlush: onFlush, config: config, flush: flush };
     }
 
-    function boot() {
+    function boot(document, window, navigator) {
         var script = document.currentScript || document.getElementById('dm-analytics');
         if (!script) {
             return;
@@ -268,25 +330,33 @@
             performance: window.performance,
             fetch: window.fetch ? window.fetch.bind(window) : undefined,
             Blob: window.Blob,
-            IntersectionObserver: window.IntersectionObserver
+            IntersectionObserver: window.IntersectionObserver,
+            ResizeObserver: window.ResizeObserver
         }, config);
         function run() {
             core.start();
-            var pending = Array.isArray(queue) ? queue : [];
+            // Page code may have replaced the array between boot and idle: replay both.
+            var current = window.dmAnalytics;
+            var pending = Array.isArray(queue) ? queue.slice() : [];
+            if (Array.isArray(current) && current !== queue) {
+                pending = pending.concat(current);
+            }
             window.dmAnalytics = { push: core.push };
-            pending.forEach(core.push);
+            pending.forEach(function (command) {
+                core.push(command);
+            });
         }
         if (typeof window.requestIdleCallback === 'function') {
             window.requestIdleCallback(run);
         } else {
-            setTimeout(run, 1);
+            window.setTimeout(run, 1);
         }
     }
 
     if (typeof module === 'object' && module.exports) {
-        module.exports = { createCore: createCore, isSlug: isSlug };
+        module.exports = { createCore: createCore, isSlug: isSlug, boot: boot };
     }
     if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-        boot();
+        boot(document, window, navigator);
     }
 }());
