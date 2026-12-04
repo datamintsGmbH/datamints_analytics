@@ -9,6 +9,7 @@ use Datamints\Analytics\Domain\Repository\SearchConsoleRepository;
 use Datamints\Analytics\SearchConsole\SearchConsoleClientInterface;
 use Datamints\Analytics\SearchConsole\SearchConsoleImportService;
 use Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver;
+use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -20,7 +21,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SearchConsoleImportServiceTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -82,9 +88,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function importRangeWritesSiteDeviceAndQueryRowsFromFourApiCalls(): void
     {
         $site = $this->getSite();
@@ -148,8 +152,6 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     }
 
     /**
-     * @test
-     *
      * Note: this does NOT use $mock->expects(self::exactly(2))->method('query')->with(...)
      * as one might first reach for. PHPUnit's InvokedCount::matches() always returns true
      * regardless of invocation count (confirmed by reading
@@ -162,6 +164,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
      * verifies the same thing (pagination behaviour for ['date','page','query']) without
      * tripping over that mock-matcher quirk.
      */
+    #[Test]
     public function importRangePaginatesWhenAFullPageOfRowsIsReturned(): void
     {
         $site = $this->getSite();
@@ -213,14 +216,13 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     }
 
     /**
-     * @test
-     *
      * Final-whole-branch-review finding 1: a page that still appears in
      * the ['date','page'] totals call but drops out of the
      * ['date','page','query'] call entirely (Google's privacy filter can
      * omit rare queries) must have its stale per-page query rows from a
      * PREVIOUS import of that same day cleared - not left behind forever.
      */
+    #[Test]
     public function importRangeClearsStalePageQueryRowsWhenAPageDropsOutOfThePageQueryCall(): void
     {
         $site = $this->getSite();
@@ -269,13 +271,12 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     }
 
     /**
-     * @test
-     *
      * Final-whole-branch-review finding 3: a URL cached with page_id = 0
      * (no page found at the time) must not stay stuck there forever - if
      * a matching page now exists, the next import must pick it up instead
      * of trusting the stale cached 0.
      */
+    #[Test]
     public function importRangeRetriesACachedZeroPageIdMappingAndPicksUpANewlyCreatedPage(): void
     {
         $site = $this->getSite();

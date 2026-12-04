@@ -6,13 +6,12 @@ namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class PageRankingBuilderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function buildsSortedRowsWithShare(): void
     {
         $pageRepository = $this->createMock(PageRepository::class);
@@ -36,9 +35,7 @@ class PageRankingBuilderTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function returnsEmptyArrayForEmptyInput(): void
     {
         $pageRepository = $this->createMock(PageRepository::class);
@@ -47,9 +44,7 @@ class PageRankingBuilderTest extends TestCase
         self::assertSame([], $subject->build([]));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function zeroPageviewsEverywhereYieldsZeroSharePercent(): void
     {
         $pageRepository = $this->createMock(PageRepository::class);
@@ -67,9 +62,7 @@ class PageRankingBuilderTest extends TestCase
         self::assertSame(0, $rows[1]['sharePercent']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function ascendingModeSortsLowestFirst(): void
     {
         $pageRepository = $this->createMock(PageRepository::class);
@@ -87,9 +80,7 @@ class PageRankingBuilderTest extends TestCase
         self::assertSame([3, 5, 8], array_column($rows, 'page_id'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function limitRestrictsResultCountAfterSorting(): void
     {
         $pageRepository = $this->createMock(PageRepository::class);

@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\DeviceTypeClassifier;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class DeviceTypeClassifierTest extends TestCase
 {
-    /**
-     * @test
-     * @dataProvider userAgentProvider
-     */
+    #[Test]
+    #[DataProvider('userAgentProvider')]
     public function classifiesUserAgent(string $userAgent, string $expected): void
     {
         $subject = new DeviceTypeClassifier();
@@ -20,7 +20,7 @@ class DeviceTypeClassifierTest extends TestCase
         self::assertSame($expected, $subject->classify($userAgent));
     }
 
-    public function userAgentProvider(): array
+    public static function userAgentProvider(): array
     {
         return [
             'iPhone' => ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15', 'mobile'],

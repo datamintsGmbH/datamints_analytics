@@ -8,13 +8,12 @@ use Datamints\Analytics\Dashboard\SearchLandingPagesDataProvider;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class SearchLandingPagesDataProviderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function getRankedPagesDelegatesToPageRankingBuilderWithTop10Limit(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);
@@ -44,9 +43,7 @@ class SearchLandingPagesDataProviderTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function returnsEmptyArrayWhenNoSearchTrafficFound(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);

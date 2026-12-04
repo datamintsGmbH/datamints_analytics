@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\EventListener;
 
 use Datamints\Analytics\Domain\Repository\PageRepository;
-use Datamints\Analytics\EventListener\PageModuleAnalyticsHeaderListener;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use Datamints\Analytics\EventListener\PageModuleAnalyticsHeaderListener;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\View\BackendViewFactory;
@@ -54,9 +55,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenNoPageIsSelected(): void
     {
         $subject = $this->buildSubject(null, [], 0);
@@ -64,9 +63,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(0, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenPageHasNoSite(): void
     {
         $subject = $this->buildSubject(null, [], 0);
@@ -74,9 +71,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenAnalyticsIsDisabledForTheSite(): void
     {
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => false]]);
@@ -85,9 +80,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenSiteIsNotAccessibleToTheBackendUser(): void
     {
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => true]]);
@@ -96,9 +89,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingForExcludedDoktype(): void
     {
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => true]]);

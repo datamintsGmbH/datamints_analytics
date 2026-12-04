@@ -8,13 +8,12 @@ use Datamints\Analytics\Dashboard\TopPagesDataProvider;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class TopPagesDataProviderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopPagesDelegatesToPageRankingBuilder(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);
@@ -47,9 +46,7 @@ class TopPagesDataProviderTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function returnsEmptyArrayWhenNoPagesFound(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);

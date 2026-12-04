@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\VisitorHashService;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class VisitorHashServiceTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function sameInputsOnSameDayProduceSameHash(): void
     {
         $subject = new VisitorHashService('test-encryption-key');
@@ -24,9 +23,7 @@ class VisitorHashServiceTest extends TestCase
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $first);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function differentDayProducesDifferentHash(): void
     {
         $subject = new VisitorHashService('test-encryption-key');
@@ -37,9 +34,7 @@ class VisitorHashServiceTest extends TestCase
         self::assertNotSame($day1, $day2);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function differentSiteProducesDifferentHash(): void
     {
         $subject = new VisitorHashService('test-encryption-key');
@@ -51,9 +46,7 @@ class VisitorHashServiceTest extends TestCase
         self::assertNotSame($siteA, $siteB);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function stableHashIsTheSameAcrossDifferentDays(): void
     {
         $subject = new VisitorHashService('test-encryption-key');
@@ -65,9 +58,7 @@ class VisitorHashServiceTest extends TestCase
         self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $day1);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function stableHashDiffersFromTheDailyRotatingHash(): void
     {
         $subject = new VisitorHashService('test-encryption-key');
@@ -78,9 +69,7 @@ class VisitorHashServiceTest extends TestCase
         self::assertNotSame($stable, $daily);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function stableHashDiffersPerSite(): void
     {
         $subject = new VisitorHashService('test-encryption-key');

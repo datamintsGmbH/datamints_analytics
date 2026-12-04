@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Site\Entity\Site;
@@ -29,9 +30,7 @@ class AccessibleSiteResolverTest extends TestCase
         parent::tearDown();
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function adminUserGetsAllSitesAndTheirRootPageIds(): void
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
@@ -50,9 +49,7 @@ class AccessibleSiteResolverTest extends TestCase
         self::assertSame([1, 2], $subject->getAccessibleSiteRootPageIds());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function nonAdminUserOnlyGetsSitesInsideTheirWebMount(): void
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
@@ -75,9 +72,7 @@ class AccessibleSiteResolverTest extends TestCase
         self::assertSame([2], array_values($subject->getAccessibleSiteRootPageIds()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function withoutBackendUserAllSitesAreConsideredAccessible(): void
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);

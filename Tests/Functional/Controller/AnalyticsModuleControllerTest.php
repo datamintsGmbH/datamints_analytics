@@ -11,6 +11,7 @@ use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
 use Datamints\Analytics\Service\PeakDetector;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
@@ -24,13 +25,16 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class AnalyticsModuleControllerTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionRendersWithoutErrorWhenNoPageSelected(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -43,9 +47,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Bitte eine Seite', (string)$response->getBody());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionListsLowTrafficPagesAcrossAllAccessibleSitesWhenNoPageSelected(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -95,9 +97,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Vielbesuchte Seite', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionRendersSummaryForSelectedPage(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -119,9 +119,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('12', (string)$response->getBody());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionIncludesDeviceBrowserAndReferrerBreakdowns(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -154,9 +152,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('www.google.de', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionIncludesTrafficTypeBreakdown(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -186,9 +182,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('"bot":5', $normalized);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionListsSubpagesIncludingOnesWithoutTraffic(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -221,9 +215,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Unbesuchte Unterseite', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionIncludesLanguageBounceAndVisitorTypeBreakdowns(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -267,9 +259,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('25,0&nbsp;%', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionAssignsSearchConsoleDataForASelectedPage(): void
     {
         $this->setUpBackendUserAndLanguageService();

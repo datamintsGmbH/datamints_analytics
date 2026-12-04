@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Domain\Repository;
 
 use Datamints\Analytics\Domain\Repository\EventRepository;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class EventRepositoryTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function insertEventWritesARow(): void
     {
         $subject = new EventRepository();

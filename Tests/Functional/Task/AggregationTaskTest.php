@@ -6,23 +6,27 @@ namespace Datamints\Analytics\Tests\Functional\Task;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Task\AggregationTask;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Scheduler\Scheduler;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class AggregationTaskTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
-    protected $configurationToUseInTestInstance = [
+    protected array $configurationToUseInTestInstance = [
         'SYS' => ['encryptionKey' => 'test-encryption-key'],
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayAggregatesRawEventsCorrectly(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -51,9 +55,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(2, (int)$rows[0]['unique_visitors']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayIsIdempotent(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -72,9 +74,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, (int)$rows[0]['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function aggregationUsesUtcDayBucketFromGetDaysNeedingAggregation(): void
     {
         $requestTime = (new \DateTimeImmutable('now'))->getTimestamp();
@@ -109,9 +109,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(2, (int)$rows[0]['unique_visitors']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDaysNeedingAggregationReturnsDaysSortedAscending(): void
     {
         $now = (new \DateTimeImmutable('now'))->getTimestamp();
@@ -144,9 +142,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame($expectedDays, $days);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayGroupsDeviceAndBrowserStatsByPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -177,9 +173,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame('firefox', $page9Browser);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayPopulatesTransitionSummaryFromEvents(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -209,9 +203,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $nextPages[0]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayExcludesBotEventsFromSummaryPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -235,9 +227,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, (int)$rows[0]['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayPopulatesTrafficSummaryWithBotAndHumanHitsSeparately(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -264,9 +254,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $breakdown['bot']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function purgeEventsOlderThanRemovesOldRows(): void
     {
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
@@ -282,9 +270,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(0, $connection->count('*', 'tx_analytics_event', []));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function executeRunsWithoutError(): void
     {
         // AbstractTask::__construct() resolves TYPO3\CMS\Scheduler\Scheduler via
@@ -305,9 +291,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertTrue($task->execute());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function purgeVisitorSeenOlderThanRemovesOnlyStaleRows(): void
     {
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_visitor_seen');
@@ -330,9 +314,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $connection->count('*', 'tx_analytics_visitor_seen', ['stable_visitor_hash' => 'fresh-hash']));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayGroupsLanguageStatsByPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -360,9 +342,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(2, $breakdown[1]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayPopulatesBounceSummaryFromEvents(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -397,9 +377,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(50.0, $stats['rate']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayCountsFirstTimeVisitorsAsNew(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -418,9 +396,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(0, $breakdown['returning']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayCountsTheSameVisitorOnALaterDayAsReturning(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -447,9 +423,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $breakdown['returning']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayVisitorTypeAggregationIsIdempotentForTheSameDay(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -469,9 +443,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(0, $breakdown['returning']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDaySkipsEventsWithEmptyStableVisitorHash(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();

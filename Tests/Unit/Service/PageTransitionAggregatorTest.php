@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\PageTransitionAggregator;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class PageTransitionAggregatorTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function returnsEmptyArrayForEmptyInput(): void
     {
         $subject = new PageTransitionAggregator();
@@ -19,9 +18,7 @@ class PageTransitionAggregatorTest extends TestCase
         self::assertSame([], $subject->buildTransitions([]));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function buildsConsecutivePairsAndAFinalExitTransition(): void
     {
         $subject = new PageTransitionAggregator();
@@ -42,9 +39,7 @@ class PageTransitionAggregatorTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function ordersByRequestTimeNotInputOrder(): void
     {
         $subject = new PageTransitionAggregator();
@@ -63,9 +58,7 @@ class PageTransitionAggregatorTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function collapsesConsecutiveReloadsOfTheSamePage(): void
     {
         $subject = new PageTransitionAggregator();
@@ -85,9 +78,7 @@ class PageTransitionAggregatorTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function aSingleEventOnlyProducesAnExitTransition(): void
     {
         $subject = new PageTransitionAggregator();
@@ -104,9 +95,7 @@ class PageTransitionAggregatorTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function keepsDifferentVisitorsSeparateAndSumsHitsAcrossVisitors(): void
     {
         $subject = new PageTransitionAggregator();
@@ -127,9 +116,7 @@ class PageTransitionAggregatorTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function buildEntryPageStatsReturnsEmptyArrayForEmptyInput(): void
     {
         $subject = new PageTransitionAggregator();
@@ -137,9 +124,7 @@ class PageTransitionAggregatorTest extends TestCase
         self::assertSame([], $subject->buildEntryPageStats([]));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function buildEntryPageStatsCountsSessionsAndBouncesPerEntryPage(): void
     {
         $subject = new PageTransitionAggregator();
@@ -153,9 +138,7 @@ class PageTransitionAggregatorTest extends TestCase
         self::assertSame(['sessions' => 2, 'bounces' => 1], $stats[1]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function buildEntryPageStatsDoesNotCountAReloadOfTheEntryPageAsASecondPage(): void
     {
         $subject = new PageTransitionAggregator();
@@ -168,9 +151,7 @@ class PageTransitionAggregatorTest extends TestCase
         self::assertSame(['sessions' => 1, 'bounces' => 1], $stats[5]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function buildEntryPageStatsCountsAMultiPageVisitorAsANonBounceSessionOnly(): void
     {
         $subject = new PageTransitionAggregator();

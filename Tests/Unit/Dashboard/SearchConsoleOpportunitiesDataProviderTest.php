@@ -8,13 +8,12 @@ use Datamints\Analytics\Dashboard\SearchConsoleOpportunitiesDataProvider;
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class SearchConsoleOpportunitiesDataProviderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function getOpportunitiesFiltersHighImpressionsLowCtrMidPosition(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);
@@ -36,9 +35,7 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
         self::assertSame(1, $opportunities[0]['pageId']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getOpportunitiesExcludesLowImpressionsAndOutOfRangePosition(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);
@@ -62,9 +59,7 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
         self::assertSame([], $provider->getOpportunities());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getOpportunitiesResolvesTitleAndSlugPerPage(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);

@@ -9,7 +9,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SearchConsoleRepositoryTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 

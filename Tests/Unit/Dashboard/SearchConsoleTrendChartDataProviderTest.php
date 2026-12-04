@@ -7,13 +7,12 @@ namespace Datamints\Analytics\Tests\Unit\Dashboard;
 use Datamints\Analytics\Dashboard\SearchConsoleTrendChartDataProvider;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class SearchConsoleTrendChartDataProviderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function getChartDataReturnsClicksAndImpressionsDatasetsFor28Days(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);
@@ -34,9 +33,7 @@ class SearchConsoleTrendChartDataProviderTest extends TestCase
         self::assertSame([30], $data['datasets'][1]['data']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getChartDataReturnsEmptyLabelsAndDatasetsWhenNoData(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);

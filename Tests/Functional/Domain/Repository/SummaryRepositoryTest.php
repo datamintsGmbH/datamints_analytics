@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Domain\Repository;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SummaryRepositoryTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -65,9 +71,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         $transitionConnection->insert('tx_analytics_summary_transition', ['day' => $today, 'site_identifier' => 'main', 'from_page_id' => 5, 'to_page_id' => 8, 'hits' => 2]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageSummaryGroupsByContentIdentifier(): void
     {
         $rows = $this->subject->getPageSummary(8, 30);
@@ -77,9 +81,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(3, (int)$newsRow['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDeviceBreakdownForSitesSumsAcrossPages(): void
     {
         $breakdown = $this->subject->getDeviceBreakdownForSites(['main'], 7);
@@ -88,17 +90,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(4, $breakdown['mobile']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDeviceBreakdownForSitesReturnsEmptyArrayForNoSites(): void
     {
         self::assertSame([], $this->subject->getDeviceBreakdownForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getBrowserBreakdownForSitesSumsAcrossPages(): void
     {
         $breakdown = $this->subject->getBrowserBreakdownForSites(['main'], 7);
@@ -107,9 +105,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(3, $breakdown['firefox']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopPagesForSitesReturnsDescendingLimitedList(): void
     {
         $top = $this->subject->getTopPagesForSites(['main'], 7, 1);
@@ -119,9 +115,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(10, $top[0]['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDeviceBreakdownForPageOnlyIncludesThatPage(): void
     {
         $breakdown = $this->subject->getDeviceBreakdownForPage(8, 7);
@@ -129,9 +123,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['desktop' => 6, 'mobile' => 4], $breakdown);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getBrowserBreakdownForPageOnlyIncludesThatPage(): void
     {
         $breakdown = $this->subject->getBrowserBreakdownForPage(8, 7);
@@ -139,9 +131,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['chrome' => 7, 'firefox' => 3], $breakdown);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getReferrerTypeBreakdownForPageGroupsByType(): void
     {
         $breakdown = $this->subject->getReferrerTypeBreakdownForPage(8, 7);
@@ -150,9 +140,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(5, $breakdown['search']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopReferrerHostsForPageReturnsDescendingList(): void
     {
         $top = $this->subject->getTopReferrerHostsForPage(8, 7, 5);
@@ -161,9 +149,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(4, $top[0]['hits']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsForPageIdsSumsAcrossContentItems(): void
     {
         $map = $this->subject->getPageviewsForPageIds([8, 5], 7);
@@ -172,9 +158,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(5, $map[5]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsForPageIdsOmitsPageIdsWithoutData(): void
     {
         $map = $this->subject->getPageviewsForPageIds([8, 999999], 7);
@@ -182,17 +166,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame([8 => 10], $map);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsForPageIdsReturnsEmptyArrayForEmptyInput(): void
     {
         self::assertSame([], $this->subject->getPageviewsForPageIds([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchLandingPageviewsForSitesOnlyCountsSearchReferrers(): void
     {
         $map = $this->subject->getSearchLandingPageviewsForSites(['main'], 7);
@@ -201,17 +181,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame([8 => 5], $map);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchLandingPageviewsForSitesReturnsEmptyArrayForNoSites(): void
     {
         self::assertSame([], $this->subject->getSearchLandingPageviewsForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getNextPageHitsForPageOnlyIncludesTransitionsFromThatPage(): void
     {
         $map = $this->subject->getNextPageHitsForPage(8, 7);
@@ -221,17 +197,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertCount(2, $map);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getNextPageHitsForPageReturnsEmptyArrayWhenNoTransitionsExist(): void
     {
         self::assertSame([], $this->subject->getNextPageHitsForPage(999999, 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTrafficTypeBreakdownForSitesSumsAcrossPages(): void
     {
         $breakdown = $this->subject->getTrafficTypeBreakdownForSites(['main'], 7);
@@ -240,17 +212,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(2, $breakdown['bot']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTrafficTypeBreakdownForSitesReturnsEmptyArrayForNoSites(): void
     {
         self::assertSame([], $this->subject->getTrafficTypeBreakdownForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTrafficTypeBreakdownForPageOnlyIncludesThatPage(): void
     {
         $breakdown = $this->subject->getTrafficTypeBreakdownForPage(8, 7);
@@ -258,9 +226,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['human' => 8, 'bot' => 2], $breakdown);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDailyPageviewsSeriesForRangeExcludesDaysOutsideTheRange(): void
     {
         $series = $this->subject->getDailyPageviewsSeriesForRange(['range-test-site'], $this->twoDaysAgo, $this->twoDaysAgo + 86400);
@@ -269,9 +235,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(4, $series[(new \DateTimeImmutable('@' . $this->twoDaysAgo))->format('Y-m-d')]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopPagesForRangeSumsOnlyWithinRange(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -281,9 +245,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(10 + 4, $rows[0]['pageviews']); // today's 10 + twoDaysAgo's 4, excludes tenDaysAgo's 999
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsByPageForRangeReturnsAPlainMap(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -293,34 +255,26 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertArrayNotHasKey(999, $map); // sanity: no stray key from the excluded fixture
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTotalUniqueVisitorsForRangeSumsOnlyWithinRange(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
         self::assertSame(8 + 3, $this->subject->getTotalUniqueVisitorsForRange(['range-test-site'], $this->twoDaysAgo, $today));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getEarliestAggregatedDayReturnsTheOldestDay(): void
     {
         self::assertSame($this->tenDaysAgo, $this->subject->getEarliestAggregatedDay(['range-test-site']));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getEarliestAggregatedDayReturnsNullWithoutAnySites(): void
     {
         self::assertNull($this->subject->getEarliestAggregatedDay([]));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleSummaryForPageComputesCtrAndPositionFromSums(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -343,9 +297,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertEqualsWithDelta(2.75, $summary['position'], 0.001); // (20+90)/40
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleSummaryForPageReturnsZeroesWhenNoData(): void
     {
         self::assertSame(
@@ -354,9 +306,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesForPageOrdersByClicksDescending(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -380,17 +330,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame('lesser query', $queries[1]['query']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesForPageReturnsEmptyArrayWhenNoData(): void
     {
         self::assertSame([], $this->subject->getTopSearchQueriesForPage(999999, 7, 10));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleDailySeriesForSitesSumsAcrossDeviceTypes(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -410,17 +356,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['clicks' => 5, 'impressions' => 50], $series[$key]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleDailySeriesForSitesReturnsEmptyArrayWithoutSites(): void
     {
         self::assertSame([], $this->subject->getSearchConsoleDailySeriesForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesSiteWideOnlyReadsPageIdZeroRows(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -446,17 +388,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertEqualsWithDelta(1.5, $queries[0]['position'], 0.001);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesSiteWideReturnsEmptyArrayWithoutSites(): void
     {
         self::assertSame([], $this->subject->getTopSearchQueriesSiteWide([], 7, 10));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsolePageStatsSiteWideGroupsByPageIdAndComputesCtrAndPosition(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -481,9 +419,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertEqualsWithDelta(2.75, $stats[0]['position'], 0.001);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsolePageStatsSiteWideReturnsEmptyArrayWithoutSites(): void
     {
         self::assertSame([], $this->subject->getSearchConsolePageStatsSiteWide([], 7));

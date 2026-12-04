@@ -7,13 +7,12 @@ namespace Datamints\Analytics\Tests\Unit\Dashboard;
 use Datamints\Analytics\Dashboard\PageviewsChartDataProvider;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class PageviewsChartDataProviderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function getChartDataBuildsLabelsAndDataset(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);

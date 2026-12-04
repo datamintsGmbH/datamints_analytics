@@ -7,13 +7,12 @@ namespace Datamints\Analytics\Tests\Unit\Dashboard;
 use Datamints\Analytics\Dashboard\SearchConsoleTopQueriesDataProvider;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class SearchConsoleTopQueriesDataProviderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function getQueriesReturnsSiteWideTopQueriesSortedByClicks(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);
@@ -31,9 +30,7 @@ class SearchConsoleTopQueriesDataProviderTest extends TestCase
         self::assertSame('hut weilheim', $provider->getQueries()[0]['query']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getQueriesReturnsEmptyArrayWhenNoData(): void
     {
         $siteResolver = $this->createMock(AccessibleSiteResolver::class);

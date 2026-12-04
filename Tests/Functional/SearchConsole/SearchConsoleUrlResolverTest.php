@@ -6,6 +6,7 @@ namespace Datamints\Analytics\Tests\Functional\SearchConsole;
 
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver;
+use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -16,7 +17,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SearchConsoleUrlResolverTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -86,9 +92,7 @@ class SearchConsoleUrlResolverTest extends FunctionalTestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveReturnsPageIdForAKnownUrl(): void
     {
         $site = $this->getSite();
@@ -101,9 +105,7 @@ class SearchConsoleUrlResolverTest extends FunctionalTestCase
         self::assertNull($result['contentIdentifier']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveNormalizesSchemeAndWwwBeforeMatching(): void
     {
         $site = $this->getSite();
@@ -117,9 +119,7 @@ class SearchConsoleUrlResolverTest extends FunctionalTestCase
         self::assertSame(self::UEBER_UNS_PAGE_ID, $result['pageId']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveReturnsZeroPageIdForAnUnroutableUrl(): void
     {
         $site = $this->getSite();
@@ -132,9 +132,7 @@ class SearchConsoleUrlResolverTest extends FunctionalTestCase
         self::assertNull($result['contentIdentifier']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveReturnsZeroPageIdWhenTheUrlActuallyBelongsToADifferentSite(): void
     {
         // A second site on the SAME host, differentiated only by a base

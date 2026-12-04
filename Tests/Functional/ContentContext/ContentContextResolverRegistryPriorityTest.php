@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\ContentContext;
 
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -24,7 +25,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  */
 class ContentContextResolverRegistryPriorityTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/news',
         'typo3conf/ext/datamints_analytics',
     ];
@@ -56,9 +62,7 @@ class ContentContextResolverRegistryPriorityTest extends FunctionalTestCase
         file_put_contents($siteConfigDirectory . '/config.yaml', \Symfony\Component\Yaml\Yaml::dump($siteConfig, 99, 2));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function newsResolverTakesPriorityOverGenericFallbackOnGenuineCollision(): void
     {
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/tx_news_domain_model_news.csv');
