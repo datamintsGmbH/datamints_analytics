@@ -1031,9 +1031,14 @@ class SummaryRepository
         );
         $connection->executeStatement(
             'INSERT INTO tx_analytics_summary_page
-                (day, site_identifier, page_id, language_uid, content_namespace, content_identifier, pageviews, unique_visitors)
+                (day, site_identifier, page_id, language_uid, content_namespace, content_identifier, pageviews, unique_visitors,
+                engaged_views, engaged_ms_sum, scroll_25, scroll_50, scroll_75, scroll_100, measured_visitors)
              SELECT :day, :site, page_id, language_uid, content_namespace, content_identifier,
-                COUNT(*), COUNT(DISTINCT visitor_hash)
+                COUNT(*), COUNT(DISTINCT visitor_hash),
+                COUNT(engaged_ms), COALESCE(SUM(engaged_ms), 0),
+                COALESCE(SUM(max_scroll >= 25), 0), COALESCE(SUM(max_scroll >= 50), 0),
+                COALESCE(SUM(max_scroll >= 75), 0), COALESCE(SUM(max_scroll >= 100), 0),
+                COUNT(DISTINCT CASE WHEN engaged_ms IS NOT NULL THEN visitor_hash END)
              FROM tx_analytics_event
              WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
              GROUP BY page_id, language_uid, content_namespace, content_identifier',
@@ -1097,8 +1102,12 @@ class SummaryRepository
             ['day' => $day, 'site' => $siteIdentifier]
         );
         $connection->executeStatement(
-            'INSERT INTO tx_analytics_summary_site (day, site_identifier, pageviews, unique_visitors)
-             SELECT :day, site_identifier, COUNT(*), COUNT(DISTINCT visitor_hash)
+            'INSERT INTO tx_analytics_summary_site
+                (day, site_identifier, pageviews, unique_visitors, measured_visitors, engaged_views, event_visitors)
+             SELECT :day, site_identifier, COUNT(*), COUNT(DISTINCT visitor_hash),
+                COUNT(DISTINCT CASE WHEN engaged_ms IS NOT NULL THEN visitor_hash END),
+                COUNT(engaged_ms),
+                COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM tx_analytics_custom_event ce WHERE ce.event_uid = tx_analytics_event.uid) THEN visitor_hash END)
              FROM tx_analytics_event
              WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0
              GROUP BY site_identifier',
@@ -1118,7 +1127,23 @@ class SummaryRepository
             $params
         );
 
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_summary_custom_event WHERE day = :day AND site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier]
+        );
+        $connection->executeStatement(
+            'INSERT INTO tx_analytics_summary_custom_event
+                (day, site_identifier, page_id, category, name, hits, unique_visitors)
+             SELECT :day, :site, e.page_id, ce.category, ce.name, COUNT(*), COUNT(DISTINCT e.visitor_hash)
+             FROM tx_analytics_custom_event ce
+             JOIN tx_analytics_event e ON e.uid = ce.event_uid
+             WHERE e.site_identifier = :site AND e.request_time BETWEEN :start AND :end AND e.is_bot = 0
+             GROUP BY e.page_id, ce.category, ce.name',
+            $params
+        );
+
         $events = $this->fetchNonBotEventsForDay($siteIdentifier, $dayStart, $dayEnd);
+        $this->rebuildEngagementMediansForDay($day, $siteIdentifier, $dayStart, $dayEnd);
         $this->rebuildTransitionsForDay($day, $siteIdentifier, $events);
         $this->rebuildBounceStatsForDay($day, $siteIdentifier, $events);
         $this->rebuildVisitorTypeStatsForDay($day, $siteIdentifier, $dayStart, $dayEnd);
@@ -1132,7 +1157,7 @@ class SummaryRepository
      * which some shared hosting setups may still be running. Done in PHP
      * instead via PageTransitionAggregator.
      *
-     * @return array<int, array{visitor_hash: string, page_id: int, request_time: int}>
+     * @return array<int, array{visitor_hash: string, page_id: int, request_time: int, engaged_ms: ?int, max_scroll: ?int}>
      */
     private function fetchNonBotEventsForDay(string $siteIdentifier, int $dayStart, int $dayEnd): array
     {
@@ -1140,7 +1165,7 @@ class SummaryRepository
         $queryBuilder = $connection->createQueryBuilder();
 
         $events = $queryBuilder
-            ->selectLiteral('visitor_hash', 'page_id', 'request_time')
+            ->selectLiteral('visitor_hash', 'page_id', 'request_time', 'engaged_ms', 'max_scroll')
             ->from('tx_analytics_event')
             ->where(
                 $queryBuilder->expr()->eq('site_identifier', $queryBuilder->createNamedParameter($siteIdentifier)),
@@ -1157,6 +1182,8 @@ class SummaryRepository
                     'visitor_hash' => (string)$row['visitor_hash'],
                     'page_id' => (int)$row['page_id'],
                     'request_time' => (int)$row['request_time'],
+                    'engaged_ms' => $row['engaged_ms'] === null ? null : (int)$row['engaged_ms'],
+                    'max_scroll' => $row['max_scroll'] === null ? null : (int)$row['max_scroll'],
                 ];
             },
             $events
@@ -1207,7 +1234,49 @@ class SummaryRepository
                 'page_id' => $pageId,
                 'sessions' => $stats['sessions'],
                 'bounces' => $stats['bounces'],
+                'sessions_measured' => $stats['sessions_measured'],
+                'bounces_measured' => $stats['bounces_measured'],
+                'bounces_engaged' => $stats['bounces_engaged'],
             ]);
+        }
+    }
+
+    /**
+     * Median of engaged_ms per summary_page group, computed in PHP (no window
+     * functions on MySQL 5.7). Even count: floored mean of the two middle values.
+     */
+    private function rebuildEngagementMediansForDay(int $day, string $siteIdentifier, int $dayStart, int $dayEnd): void
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $rows = $connection->executeQuery(
+            'SELECT page_id, language_uid, content_namespace, content_identifier, engaged_ms
+             FROM tx_analytics_event
+             WHERE site_identifier = :site AND request_time BETWEEN :start AND :end AND is_bot = 0 AND engaged_ms IS NOT NULL
+             ORDER BY engaged_ms',
+            ['site' => $siteIdentifier, 'start' => $dayStart, 'end' => $dayEnd]
+        )->fetchAllAssociative();
+
+        $groups = [];
+        foreach ($rows as $row) {
+            $key = json_encode([(int)$row['page_id'], (int)$row['language_uid'], $row['content_namespace'], $row['content_identifier']]);
+            $groups[$key][] = (int)$row['engaged_ms'];
+        }
+
+        foreach ($groups as $key => $values) {
+            [$pageId, $languageUid, $namespace, $identifier] = json_decode((string)$key, true);
+            $count = count($values);
+            $middle = intdiv($count, 2);
+            $median = $count % 2 === 1 ? $values[$middle] : intdiv($values[$middle - 1] + $values[$middle], 2);
+
+            $connection->executeStatement(
+                'UPDATE tx_analytics_summary_page SET engaged_ms_median = :median
+                 WHERE day = :day AND site_identifier = :site AND page_id = :page AND language_uid = :lang
+                    AND content_namespace <=> :ns AND content_identifier <=> :ident',
+                [
+                    'median' => $median, 'day' => $day, 'site' => $siteIdentifier, 'page' => $pageId, 'lang' => $languageUid,
+                    'ns' => $namespace, 'ident' => $identifier,
+                ]
+            );
         }
     }
 
@@ -1350,6 +1419,17 @@ class SummaryRepository
 
         $connection->executeStatement(
             'DELETE FROM tx_analytics_event WHERE site_identifier = :site AND request_time < :threshold',
+            ['site' => $siteIdentifier, 'threshold' => $threshold]
+        );
+    }
+
+    public function purgeCustomEventsOlderThan(string $siteIdentifier, int $retentionDays): void
+    {
+        $threshold = (intdiv(time(), 86400) - $retentionDays) * 86400;
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_custom_event');
+
+        $connection->executeStatement(
+            'DELETE FROM tx_analytics_custom_event WHERE site_identifier = :site AND created < :threshold',
             ['site' => $siteIdentifier, 'threshold' => $threshold]
         );
     }

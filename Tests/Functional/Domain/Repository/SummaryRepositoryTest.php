@@ -441,4 +441,148 @@ class SummaryRepositoryTest extends FunctionalTestCase
     {
         self::assertSame([], $this->subject->getSearchConsolePageStatsSiteWide([], 7));
     }
+
+    private function insertEvent(string $site, int $time, int $pageId, string $visitor, ?int $engagedMs = null, ?int $maxScroll = null, int $isBot = 0, ?string $ns = null, ?string $ident = null): int
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $time, 'site_identifier' => $site, 'page_id' => $pageId, 'language_uid' => 0,
+            'url_path' => '/p', 'visitor_hash' => $visitor, 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'is_bot' => $isBot, 'engaged_ms' => $engagedMs, 'max_scroll' => $maxScroll,
+            'content_namespace' => $ns, 'content_identifier' => $ident,
+        ]);
+
+        return (int)$connection->lastInsertId();
+    }
+
+    private function insertCustomEvent(string $site, int $eventUid, string $category, string $name, int $created): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_custom_event')->insert('tx_analytics_custom_event', [
+            'event_uid' => $eventUid, 'site_identifier' => $site, 'category' => $category, 'name' => $name, 'created' => $created,
+        ]);
+    }
+
+    #[Test]
+    public function rebuildDayAggregatesEngagementPerPage(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $this->insertEvent('agg', $day + 10, 7, 'a', 10000, 20);
+        $this->insertEvent('agg', $day + 20, 7, 'b', 20000, 25);
+        $this->insertEvent('agg', $day + 30, 7, 'c', 40000, 100);
+        $this->insertEvent('agg', $day + 40, 7, 'd');
+        // other group on the same page (news record) must get its own row and median
+        $this->insertEvent('agg', $day + 50, 7, 'e', 1000, 50, 0, 'tx_news_pi1', 'news:1');
+        $this->insertEvent('agg', $day + 60, 7, 'f', 3000, 75, 0, 'tx_news_pi1', 'news:1');
+        // bot never counts
+        $this->insertEvent('agg', $day + 70, 7, 'bot', 99000, 100, 1);
+
+        $this->subject->rebuildDay($day, 'agg');
+
+        $rows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')
+            ->select(['*'], 'tx_analytics_summary_page', ['site_identifier' => 'agg', 'day' => $day])->fetchAllAssociative();
+        self::assertCount(2, $rows);
+        $byIdent = [];
+        foreach ($rows as $row) {
+            $byIdent[(string)$row['content_identifier']] = $row;
+        }
+        $plain = $byIdent[''];
+        self::assertSame(4, (int)$plain['pageviews']);
+        self::assertSame(3, (int)$plain['engaged_views']);
+        self::assertSame(70000, (int)$plain['engaged_ms_sum']);
+        self::assertSame(20000, (int)$plain['engaged_ms_median']);
+        self::assertSame(2, (int)$plain['scroll_25']);
+        self::assertSame(1, (int)$plain['scroll_50']);
+        self::assertSame(1, (int)$plain['scroll_75']);
+        self::assertSame(1, (int)$plain['scroll_100']);
+        self::assertSame(3, (int)$plain['measured_visitors']);
+        $news = $byIdent['news:1'];
+        self::assertSame(2, (int)$news['engaged_views']);
+        self::assertSame(2000, (int)$news['engaged_ms_median']);
+
+        $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
+            ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
+        self::assertSame(5, (int)$site['measured_visitors']);
+        self::assertSame(5, (int)$site['engaged_views']);
+    }
+
+    #[Test]
+    public function rebuildDayAggregatesCustomEventsPerPage(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $e1 = $this->insertEvent('agg', $day + 10, 7, 'a');
+        $e2 = $this->insertEvent('agg', $day + 20, 7, 'a');
+        $e3 = $this->insertEvent('agg', $day + 30, 7, 'b');
+        $e4 = $this->insertEvent('agg', $day + 40, 8, 'b');
+        $e5 = $this->insertEvent('agg', $day + 50, 8, 'c');
+        $bot = $this->insertEvent('agg', $day + 60, 8, 'bot', null, null, 1);
+        $this->insertCustomEvent('agg', $e1, 'cta', 'click', $day + 10);
+        $this->insertCustomEvent('agg', $e1, 'cta', 'click', $day + 10);
+        $this->insertCustomEvent('agg', $e2, 'cta', 'click', $day + 20);
+        $this->insertCustomEvent('agg', $e3, 'cta', 'click', $day + 30);
+        $this->insertCustomEvent('agg', $e4, 'cta', 'click', $day + 40);
+        $this->insertCustomEvent('agg', $e5, 'form', 'submit', $day + 50);
+        $this->insertCustomEvent('agg', $bot, 'cta', 'click', $day + 60);
+        // belongs to another day -> not counted
+        $old = $this->insertEvent('agg', $day - 100, 7, 'z');
+        $this->insertCustomEvent('agg', $old, 'cta', 'click', $day - 100);
+
+        $this->subject->rebuildDay($day, 'agg');
+
+        $rows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')
+            ->select(['*'], 'tx_analytics_summary_custom_event', ['site_identifier' => 'agg', 'day' => $day], [], ['page_id' => 'ASC', 'category' => 'ASC'])->fetchAllAssociative();
+        self::assertCount(3, $rows);
+        self::assertSame([7, 'cta', 'click', 4, 2], [(int)$rows[0]['page_id'], $rows[0]['category'], $rows[0]['name'], (int)$rows[0]['hits'], (int)$rows[0]['unique_visitors']]);
+        self::assertSame([8, 'cta', 'click', 1, 1], [(int)$rows[1]['page_id'], $rows[1]['category'], $rows[1]['name'], (int)$rows[1]['hits'], (int)$rows[1]['unique_visitors']]);
+        self::assertSame([8, 'form', 'submit', 1, 1], [(int)$rows[2]['page_id'], $rows[2]['category'], $rows[2]['name'], (int)$rows[2]['hits'], (int)$rows[2]['unique_visitors']]);
+
+        $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
+            ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
+        self::assertSame(3, (int)$site['event_visitors']);
+    }
+
+    #[Test]
+    public function rebuildDayIsIdempotentForNewTables(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $e1 = $this->insertEvent('agg', $day + 10, 7, 'a', 40000, 80);
+        $this->insertEvent('agg', $day + 20, 7, 'b', 1000, 10);
+        $this->insertCustomEvent('agg', $e1, 'cta', 'click', $day + 10);
+
+        $snapshot = function () use ($day): array {
+            $result = [];
+            foreach (['tx_analytics_summary_page', 'tx_analytics_summary_site', 'tx_analytics_summary_custom_event', 'tx_analytics_summary_bounce'] as $table) {
+                $rows = $this->getConnectionPool()->getConnectionForTable($table)
+                    ->select(['*'], $table, ['site_identifier' => 'agg', 'day' => $day])->fetchAllAssociative();
+                $result[$table] = array_map(static function (array $row): array {
+                    unset($row['uid']);
+                    return $row;
+                }, $rows);
+            }
+            return $result;
+        };
+
+        $this->subject->rebuildDay($day, 'agg');
+        $first = $snapshot();
+        $this->subject->rebuildDay($day, 'agg');
+
+        self::assertSame($first, $snapshot());
+        self::assertCount(1, $first['tx_analytics_summary_custom_event']);
+        self::assertSame(2, (int)$first['tx_analytics_summary_bounce'][0]['sessions_measured']);
+    }
+
+    #[Test]
+    public function purgeRemovesOldCustomEvents(): void
+    {
+        $now = time();
+        $old = $now - 40 * 86400;
+        $this->insertCustomEvent('agg', 999, 'cta', 'click', $old);
+        $this->insertCustomEvent('agg', 998, 'cta', 'click', $now);
+        $this->insertCustomEvent('other', 997, 'cta', 'click', $old);
+
+        $this->subject->purgeCustomEventsOlderThan('agg', 30);
+
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_custom_event');
+        self::assertSame(1, (int)$connection->count('*', 'tx_analytics_custom_event', ['site_identifier' => 'agg']));
+        self::assertSame(1, (int)$connection->count('*', 'tx_analytics_custom_event', ['site_identifier' => 'other']));
+    }
 }

@@ -15,6 +15,12 @@ namespace Datamints\Analytics\Service;
  */
 class PageTransitionAggregator
 {
+    /** A view/session counts as "gelesen" at this engaged time (ms) ... */
+    public const READ_ENGAGED_MS = 30000;
+
+    /** ... or at this scroll depth (percent). */
+    public const READ_SCROLL_PERCENT = 75;
+
     /**
      * @param array<int, array{visitor_hash: string, page_id: int, request_time: int}> $events
      * @return array<int, array{from_page_id: int, to_page_id: int, hits: int}>
@@ -22,7 +28,8 @@ class PageTransitionAggregator
     public function buildTransitions(array $events): array
     {
         $hitsByPair = [];
-        foreach ($this->collapsedPageSequencesByVisitor($events) as $pageIds) {
+        foreach ($this->collapsedPageSequencesByVisitor($events) as $steps) {
+            $pageIds = array_column($steps, 'page_id');
             $stepCount = count($pageIds);
             for ($i = 0; $i < $stepCount; $i++) {
                 $toPageId = $i + 1 < $stepCount ? $pageIds[$i + 1] : 0;
@@ -49,20 +56,40 @@ class PageTransitionAggregator
      * only page for the day (consecutive reloads of the entry page don't count
      * as a second page - same collapsing rule as buildTransitions()).
      *
-     * @param array<int, array{visitor_hash: string, page_id: int, request_time: int}> $events
-     * @return array<int, array{sessions: int, bounces: int}> keyed by entry page_id
+     * @param array<int, array{visitor_hash: string, page_id: int, request_time: int, engaged_ms?: ?int, max_scroll?: ?int}> $events
+     * @return array<int, array{sessions: int, bounces: int, sessions_measured: int, bounces_measured: int, bounces_engaged: int}> keyed by entry page_id
      */
     public function buildEntryPageStats(array $events): array
     {
         $statsByPage = [];
-        foreach ($this->collapsedPageSequencesByVisitor($events) as $pageIds) {
-            $entryPageId = $pageIds[0];
+        foreach ($this->collapsedPageSequencesByVisitor($events) as $steps) {
+            $entry = $steps[0];
+            $entryPageId = $entry['page_id'];
             if (!isset($statsByPage[$entryPageId])) {
-                $statsByPage[$entryPageId] = ['sessions' => 0, 'bounces' => 0];
+                $statsByPage[$entryPageId] = [
+                    'sessions' => 0,
+                    'bounces' => 0,
+                    'sessions_measured' => 0,
+                    'bounces_measured' => 0,
+                    'bounces_engaged' => 0,
+                ];
             }
+            $isBounce = count($steps) === 1;
+            $isMeasured = $entry['engaged_ms'] !== null;
             $statsByPage[$entryPageId]['sessions']++;
-            if (count($pageIds) === 1) {
+            if ($isBounce) {
                 $statsByPage[$entryPageId]['bounces']++;
+            }
+            if ($isMeasured) {
+                $statsByPage[$entryPageId]['sessions_measured']++;
+                if ($isBounce) {
+                    $statsByPage[$entryPageId]['bounces_measured']++;
+                    if (($entry['engaged_ms'] >= self::READ_ENGAGED_MS)
+                        || ($entry['max_scroll'] !== null && $entry['max_scroll'] >= self::READ_SCROLL_PERCENT)
+                    ) {
+                        $statsByPage[$entryPageId]['bounces_engaged']++;
+                    }
+                }
             }
         }
 
@@ -75,13 +102,13 @@ class PageTransitionAggregator
      * into a single step - shared by buildTransitions() and buildEntryPageStats().
      *
      * @param array<int, array{visitor_hash: string, page_id: int, request_time: int}> $events
-     * @return array<string, int[]> visitor_hash => time-ordered, collapsed page_id sequence
+     * @return array<string, array<int, array{page_id: int, engaged_ms: ?int, max_scroll: ?int}>> visitor_hash => time-ordered, collapsed steps (engaged_ms/max_scroll = max over collapsed reloads, null if all null)
      */
     private function collapsedPageSequencesByVisitor(array $events): array
     {
         $eventsByVisitor = [];
         foreach ($events as $index => $event) {
-            $eventsByVisitor[$event['visitor_hash']][] = [$event['request_time'], $index, (int)$event['page_id']];
+            $eventsByVisitor[$event['visitor_hash']][] = [$event['request_time'], $index, (int)$event['page_id'], $event['engaged_ms'] ?? null, $event['max_scroll'] ?? null];
         }
 
         $sequencesByVisitor = [];
@@ -95,14 +122,21 @@ class PageTransitionAggregator
                 return $a[0] <=> $b[0] ?: $a[1] <=> $b[1];
             });
 
-            $pageIds = [];
+            $steps = [];
             foreach ($visitorEvents as $event) {
-                if ($pageIds === [] || end($pageIds) !== $event[2]) {
-                    $pageIds[] = $event[2];
+                $last = count($steps) - 1;
+                if ($last < 0 || $steps[$last]['page_id'] !== $event[2]) {
+                    $steps[] = ['page_id' => $event[2], 'engaged_ms' => $event[3], 'max_scroll' => $event[4]];
+                    continue;
+                }
+                foreach ([3 => 'engaged_ms', 4 => 'max_scroll'] as $position => $key) {
+                    if ($event[$position] !== null) {
+                        $steps[$last][$key] = max($steps[$last][$key] ?? 0, $event[$position]);
+                    }
                 }
             }
 
-            $sequencesByVisitor[$visitorHash] = $pageIds;
+            $sequencesByVisitor[$visitorHash] = $steps;
         }
 
         return $sequencesByVisitor;

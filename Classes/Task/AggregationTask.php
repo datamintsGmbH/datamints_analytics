@@ -25,6 +25,7 @@ class AggregationTask extends AbstractTask
             }
 
             $summaryRepository->purgeEventsOlderThan($siteIdentifier, $retentionDays);
+            $summaryRepository->purgeCustomEventsOlderThan($siteIdentifier, $retentionDays);
             $summaryRepository->purgeVisitorSeenOlderThan($siteIdentifier, $retentionDays);
         }
 
