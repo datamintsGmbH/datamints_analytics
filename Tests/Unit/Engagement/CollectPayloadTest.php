@@ -62,9 +62,21 @@ class CollectPayloadTest extends TestCase
         self::assertSame(100, $p->maxScroll);
         self::assertSame(14400000, $p->sinceLoadMs);
         self::assertSame(0, $p->languageId);
-        $p = CollectPayload::fromJson('{"p":1,"t":99999999,"d":5}');
+        $p = CollectPayload::fromJson('{"p":1,"t":99999999,"d":99999999}');
         self::assertSame(14400000, $p->engagedMs);
         self::assertSame(0, $p->maxScroll);
+    }
+
+    #[Test]
+    public function engagedTimeCannotExceedTimeSinceLoadPlusTolerance(): void
+    {
+        $p = CollectPayload::fromJson('{"p":1,"t":99999999,"d":5}');
+        self::assertNotNull($p);
+        self::assertSame(2005, $p->engagedMs);
+        $p = CollectPayload::fromJson('{"p":1,"t":60000,"d":10000}');
+        self::assertSame(12000, $p->engagedMs);
+        $p = CollectPayload::fromJson('{"p":1,"t":11500,"d":10000}');
+        self::assertSame(11500, $p->engagedMs);
     }
 
     #[Test]

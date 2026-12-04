@@ -7,6 +7,8 @@ namespace Datamints\Analytics\Tests\Functional\Task;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Task\AggregationTask;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Yaml\Yaml;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Scheduler\Scheduler;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -479,5 +481,85 @@ class AggregationTaskTest extends FunctionalTestCase
         $breakdown = $summaryRepository->getVisitorTypeBreakdownForPage(8, 1);
         self::assertSame(1, $breakdown['new'], 'only the real stable_visitor_hash should be counted, not the empty-hash rows');
         self::assertSame(0, $breakdown['returning']);
+    }
+
+    #[Test]
+    public function rebuildDaySumsEngagedTimeBeyondThe32BitRange(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $rows = [];
+        for ($i = 0; $i < 300; $i++) {
+            $rows[] = [$day + 100 + $i, 'main', 8, 0, '/a', 'hash-' . $i, 'direct', 'desktop', 14400000, 100];
+        }
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_event')->bulkInsert(
+            'tx_analytics_event',
+            $rows,
+            ['request_time', 'site_identifier', 'page_id', 'language_uid', 'url_path', 'visitor_hash', 'referrer_type', 'device_type', 'engaged_ms', 'max_scroll']
+        );
+
+        (new SummaryRepository())->rebuildDay($day, 'main');
+
+        $sum = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')
+            ->select(['engaged_ms_sum'], 'tx_analytics_summary_page', ['day' => $day, 'site_identifier' => 'main', 'page_id' => 8])
+            ->fetchOne();
+        self::assertSame('4320000000', (string)$sum);
+    }
+
+    #[Test]
+    public function executePurgesEverySiteAndContinuesAfterAFailingDay(): void
+    {
+        GeneralUtility::setSingletonInstance(
+            Scheduler::class,
+            (new \ReflectionClass(Scheduler::class))->newInstanceWithoutConstructor()
+        );
+        foreach (['main', 'second'] as $index => $identifier) {
+            $configPath = Environment::getConfigPath() . '/sites/' . $identifier;
+            GeneralUtility::mkdir_deep($configPath);
+            file_put_contents($configPath . '/config.yaml', Yaml::dump([
+                'rootPageId' => $index + 1,
+                'base' => 'https://' . $identifier . '.example.com/',
+                'analytics' => ['enabled' => true],
+            ]));
+        }
+
+        $today = intdiv(time(), 86400) * 86400;
+        $failingDay = $today - 86400;
+        $old = $today - 60 * 86400;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        foreach (['main', 'second'] as $site) {
+            foreach ([$old + 100, $failingDay + 100, $today + 100] as $time) {
+                $connection->insert('tx_analytics_event', [
+                    'request_time' => $time, 'site_identifier' => $site, 'page_id' => 8, 'language_uid' => 0,
+                    'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+                ]);
+            }
+        }
+
+        $repository = new class ($failingDay) extends SummaryRepository {
+            public function __construct(private readonly int $failingDay)
+            {
+                parent::__construct();
+            }
+
+            public function rebuildDay(int $day, string $siteIdentifier): void
+            {
+                if ($siteIdentifier === 'main' && $day === $this->failingDay) {
+                    throw new \RuntimeException('simulated aggregation failure');
+                }
+                parent::rebuildDay($day, $siteIdentifier);
+            }
+        };
+        GeneralUtility::addInstance(SummaryRepository::class, $repository);
+
+        self::assertFalse((new AggregationTask())->execute(), 'a failed day must be reported to the scheduler');
+
+        $remaining = $connection->executeQuery('SELECT COUNT(*) FROM tx_analytics_event WHERE request_time < ' . ($today - 30 * 86400))->fetchOne();
+        self::assertSame(0, (int)$remaining, 'old raw events of every site are purged despite the failure');
+
+        $summary = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site');
+        self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'main', 'day' => $today]), 'later days of the failing site are still aggregated');
+        self::assertSame(0, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'main', 'day' => $failingDay]));
+        self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'second', 'day' => $failingDay]));
+        self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'second', 'day' => $today]));
     }
 }

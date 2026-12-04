@@ -9,9 +9,11 @@ namespace Datamints\Analytics\Engagement;
  */
 final class CollectPayload
 {
-    private const MAX_BODY_BYTES = 4096;
+    public const MAX_BODY_BYTES = 4096;
     private const MAX_MS = 14400000;
     private const MAX_EVENTS = 20;
+    /** Active time can never exceed the time since navigation start (plus timer slack). */
+    private const ENGAGED_TOLERANCE_MS = 2000;
     private const SLUG_PATTERN = '/^[a-z0-9-]{1,40}\z/';
 
     /**
@@ -50,12 +52,14 @@ final class CollectPayload
             return null;
         }
 
+        $sinceLoad = self::clamp($sinceLoad, self::MAX_MS);
+
         return new self(
             $pageId,
             max(0, self::toInt($data['l'] ?? null) ?? 0),
-            self::clamp(self::toInt($data['t'] ?? null) ?? 0, self::MAX_MS),
+            self::clamp(self::toInt($data['t'] ?? null) ?? 0, min(self::MAX_MS, $sinceLoad + self::ENGAGED_TOLERANCE_MS)),
             self::clamp(self::toInt($data['s'] ?? null) ?? 0, 100),
-            self::clamp($sinceLoad, self::MAX_MS),
+            $sinceLoad,
             self::parseEvents($data['e'] ?? null),
         );
     }

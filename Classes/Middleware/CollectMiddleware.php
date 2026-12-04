@@ -31,7 +31,6 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
     use LoggerAwareTrait;
 
     public const ENDPOINT_PATH = '/_analytics/collect';
-    private const MAX_BODY_BYTES = 4096;
     private const MAX_EVENTS_PER_PAGEVIEW = 20;
     private const MATCH_TOLERANCE_SECONDS = 10;
     private const DEFAULT_MAX_EVENT_TYPES = 50;
@@ -221,7 +220,7 @@ class CollectMiddleware implements MiddlewareInterface, LoggerAwareInterface
 
     private function readBody(ServerRequestInterface $request): string
     {
-        $limit = self::MAX_BODY_BYTES + 1;
+        $limit = CollectPayload::MAX_BODY_BYTES + 1;
         $stream = $request->getBody();
         if ($stream->isSeekable()) {
             $stream->rewind();

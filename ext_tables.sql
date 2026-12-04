@@ -47,7 +47,7 @@ CREATE TABLE tx_analytics_summary_page (
 	pageviews int(11) unsigned NOT NULL DEFAULT 0,
 	unique_visitors int(11) unsigned NOT NULL DEFAULT 0,
 	engaged_views int(11) unsigned NOT NULL DEFAULT 0,
-	engaged_ms_sum int(11) unsigned NOT NULL DEFAULT 0,
+	engaged_ms_sum bigint(20) unsigned NOT NULL DEFAULT 0,
 	engaged_ms_median int(11) unsigned NOT NULL DEFAULT 0,
 	scroll_25 int(11) unsigned NOT NULL DEFAULT 0,
 	scroll_50 int(11) unsigned NOT NULL DEFAULT 0,

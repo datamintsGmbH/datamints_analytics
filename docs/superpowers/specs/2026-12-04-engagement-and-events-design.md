@@ -167,7 +167,8 @@ blockiert, ist vor der Implementierung zu prüfen und dann als Preset oder als D
   - Bots (`BotDetectionService`) und eingeloggte Backend-User werden verworfen, wie in der
     `TrackingMiddleware`
   - `p` muss eine Seite dieser Site sein, die nicht ausgeschlossen ist
-  - `t`, `d` und `s` werden auf plausible Bereiche begrenzt, z. B. `t` ≤ 4 h, `s` 0–100
+  - `t`, `d` und `s` werden auf plausible Bereiche begrenzt: `d` ≤ 4 h, `s` 0–100,
+    `t` ≤ min(4 h, `d` + 2 s) (aktive Zeit kann nie größer sein als die Zeit seit dem Laden)
 - **Zuordnung:**
   - `visitor_hash` neu berechnen (`VisitorHashService`, gleicher Tag).
   - Neuesten Event mit gleicher Site, `page_id`, `language_uid` und `visitor_hash` suchen, dessen `request_time` in `[loadTime − 10 s, loadTime + 10 s]` liegt (`loadTime = now − d`; das Hash-Datum nutzt die Serverzeitzone von `loadTime`).
@@ -216,7 +217,8 @@ deshalb verworfen.
   Sie wird mit den Raw-Events gelöscht (`retentionDays`).
 - Aggregation (bestehender `AggregationTask`, gleiches Prinzip: Tag löschen und neu aufbauen):
   - `tx_analytics_summary_page`: zusätzlich `engaged_views` (Views mit Beacon),
-    `engaged_ms_sum`, `engaged_ms_median`, Scroll-Buckets `scroll_25/50/75/100` (Anzahl Views,
+    `engaged_ms_sum` (bigint, die Tagessumme einer Seite überschreitet schnell 2³² ms),
+    `engaged_ms_median`, Scroll-Buckets `scroll_25/50/75/100` (Anzahl Views,
     die die Stufe erreicht haben).
   - `tx_analytics_summary_bounce`: zusätzlich `sessions_measured` (Einstiege, deren
     Einstiegs-Pageview einen Beacon hat), `bounces_measured` (Absprünge mit Beacon) und
@@ -227,6 +229,10 @@ deshalb verworfen.
     mindestens einem Beacon). Das ist die Basis für Anteilswerte bei Events.
   - Neue Tabelle `tx_analytics_summary_custom_event` (`day`, `site_identifier`, `page_id`,
     `category`, `name`, `hits`, `unique_visitors`).
+  - Der Task fängt Fehler pro Tag und pro Site ab, loggt sie und macht mit dem nächsten Tag
+    bzw. der nächsten Site weiter. Das Löschen alter Rohdaten (`retentionDays`) läuft für jede
+    Site, auch wenn ihre Aggregation fehlgeschlagen ist. Gab es einen Fehler, meldet der Task
+    erst nach allen Sites `false` an den Scheduler.
 
 ### Kennzahlen-Definitionen
 
