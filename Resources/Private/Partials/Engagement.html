@@ -24,14 +24,14 @@
                 </div>
                 <div class="card">
                     <div class="card-body">
-                        <span class="analytics-kpi-value"><f:if condition="{engagement.bounceRate} !== null"><f:then><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{engagement.bounceRate}</f:format.number>&nbsp;%</f:then><f:else>&ndash;</f:else></f:if></span>
+                        <span class="analytics-kpi-value">{engagement.bounceRateLabel}</span>
                         <span class="analytics-kpi-label">Absprungrate (gemessen)</span>
                         <f:render partial="Trend" arguments="{trend: engagement.trends.bounceRate, previous: engagement.previous.bounceRateLabel, period: previousPeriodLabel}" />
                     </div>
                 </div>
                 <div class="card">
                     <div class="card-body">
-                        <span class="analytics-kpi-value"><f:if condition="{engagement.readRate} !== null"><f:then><f:format.number decimals="1" decimalSeparator="," thousandsSeparator=".">{engagement.readRate}</f:format.number>&nbsp;%</f:then><f:else>&ndash;</f:else></f:if></span>
+                        <span class="analytics-kpi-value">{engagement.readRateLabel}</span>
                         <span class="analytics-kpi-label" title="Absprung, aber lange aktiv oder weit gescrollt: zufrieden gegangen statt sofort weg">davon gelesen</span>
                         <f:render partial="Trend" arguments="{trend: engagement.trends.readRate, previous: engagement.previous.readRateLabel, period: previousPeriodLabel}" />
                     </div>
@@ -73,7 +73,7 @@
                                         <td>{event.name}</td>
                                         <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{event.hits}</f:format.number></td>
                                         <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{event.unique_visitors}</f:format.number></td>
-                                        <td class="analytics-number"><f:format.number decimals="1" decimalSeparator=",">{event.sharePercent}</f:format.number>&nbsp;%</td>
+                                        <td class="analytics-number">{event.shareLabel}</td>
                                     </tr>
                                 </f:for>
                             </tbody>

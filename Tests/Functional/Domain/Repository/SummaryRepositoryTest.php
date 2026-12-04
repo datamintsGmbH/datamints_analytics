@@ -665,4 +665,18 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame('pdf', $result[1]['name']);
         self::assertEqualsWithDelta(0.5, $result[1]['share'], 0.0001);
     }
+
+    #[Test]
+    public function getCustomEventsForPageReturnsNullShareWithoutMeasuredVisitors(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 73, 'category' => 'cta', 'name' => 'click', 'hits' => 2, 'unique_visitors' => 1,
+        ]);
+
+        $result = $this->subject->getCustomEventsForPage(73, 7);
+
+        self::assertCount(1, $result);
+        self::assertNull($result[0]['share']);
+    }
 }

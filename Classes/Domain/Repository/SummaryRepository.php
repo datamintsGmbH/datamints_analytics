@@ -321,10 +321,10 @@ class SummaryRepository
 
     /**
      * Custom events on one page, most frequent first. share is the event's unique visitors
-     * relative to the page's measured visitors (both summed over the period); 0.0 without
+     * relative to the page's measured visitors (both summed over the period); null without
      * measured visitors.
      *
-     * @return list<array{category: string, name: string, hits: int, unique_visitors: int, share: float}>
+     * @return list<array{category: string, name: string, hits: int, unique_visitors: int, share: ?float}>
      */
     public function getCustomEventsForPage(int $pageId, int $days): array
     {
@@ -363,7 +363,7 @@ class SummaryRepository
                 'name' => (string)$row['name'],
                 'hits' => (int)$row['hits'],
                 'unique_visitors' => (int)$row['unique_visitors'],
-                'share' => $measuredVisitors > 0 ? (int)$row['unique_visitors'] / $measuredVisitors : 0.0,
+                'share' => $measuredVisitors > 0 ? (int)$row['unique_visitors'] / $measuredVisitors : null,
             ],
             $rows
         );

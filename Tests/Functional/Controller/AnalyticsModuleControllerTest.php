@@ -320,10 +320,38 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
 
         self::assertStringContainsString('Absprungrate (gemessen)', $body);
         self::assertStringContainsString('0:15', $body);
-        self::assertStringContainsString('50,0&nbsp;%', $body);
+        self::assertStringContainsString("50,0\u{00A0}%", $body);
         self::assertStringContainsString('hero-click', $body);
         self::assertStringContainsString('Basis: 50 % der Aufrufe', $body);
         self::assertStringNotContainsString('Noch keine Engagement-Daten', $body);
+    }
+
+    #[Test]
+    public function indexActionShowsDashForNullRatesAndShare(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'pageviews' => 20, 'engaged_views' => 10, 'engaged_ms_sum' => 150000, 'engaged_ms_median' => 9000,
+            'scroll_25' => 10, 'measured_visitors' => 0,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'category' => 'cta', 'name' => 'hero-click',
+            'hits' => 5, 'unique_visitors' => 4,
+        ]);
+
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Absprungrate (gemessen)', $body);
+        self::assertStringNotContainsString("0,0\u{00A0}%", $body);
+        self::assertMatchesRegularExpression('/analytics-kpi-value">–<\/span>\s*<span class="analytics-kpi-label">Absprungrate \(gemessen\)/u', $body);
+        self::assertMatchesRegularExpression('/analytics-kpi-value">–<\/span>\s*<span class="analytics-kpi-label"[^>]*>davon gelesen/u', $body);
+        self::assertMatchesRegularExpression('/hero-click<\/td>.*?<td class="analytics-number">–<\/td>/su', $body);
     }
 
     #[Test]

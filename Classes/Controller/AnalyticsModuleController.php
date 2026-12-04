@@ -270,11 +270,14 @@ class AnalyticsModuleController
         $rateTrend = fn (string $key, bool $higherIsBetter): ?array => $currentRates[$key] !== null && $previousRates[$key] !== null
             ? $this->buildRateTrend($currentRates[$key], $previousRates[$key], $higherIsBetter)
             : null;
-        $percentLabel = static fn (?float $value): string => $value === null ? '–' : number_format($value, 1, ',', '.') . ' %';
+        $trendOfNullable = fn (?int $current, ?int $previous): ?array => $current !== null && $previous !== null
+            ? $this->buildTrend($current, $previous)
+            : null;
+        $percentLabel = static fn (?float $value): string => $value === null ? '–' : number_format($value, 1, ',', '.') . "\u{00A0}%";
 
         $events = array_map(
             static function (array $event): array {
-                $event['sharePercent'] = round($event['share'] * 100, 1);
+                $event['shareLabel'] = $event['share'] === null ? '–' : number_format($event['share'] * 100, 1, ',', '.') . "\u{00A0}%";
 
                 return $event;
             },
@@ -294,11 +297,11 @@ class AnalyticsModuleController
             'basisPercent' => $current['pageviews'] > 0 ? (int)round($current['engaged_views'] / $current['pageviews'] * 100) : 0,
             'avgLabel' => $this->formatDuration($current['engaged_ms_avg']),
             'medianLabel' => $this->formatDuration($current['engaged_ms_median']),
-            'bounceRate' => $currentRates['bounceRate'],
-            'readRate' => $currentRates['readRate'],
+            'bounceRateLabel' => $percentLabel($currentRates['bounceRate']),
+            'readRateLabel' => $percentLabel($currentRates['readRate']),
             'trends' => [
-                'avg' => $this->buildTrend((int)$current['engaged_ms_avg'], (int)$previous['engaged_ms_avg']),
-                'median' => $this->buildTrend((int)$current['engaged_ms_median'], (int)$previous['engaged_ms_median']),
+                'avg' => $trendOfNullable($current['engaged_ms_avg'], $previous['engaged_ms_avg']),
+                'median' => $trendOfNullable($current['engaged_ms_median'], $previous['engaged_ms_median']),
                 'bounceRate' => $rateTrend('bounceRate', false),
                 'readRate' => $rateTrend('readRate', true),
             ],
