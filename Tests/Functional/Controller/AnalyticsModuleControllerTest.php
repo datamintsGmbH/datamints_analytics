@@ -21,7 +21,9 @@ use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Page\PageRenderer;
+use TYPO3\CMS\Core\Settings\Settings;
 use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Site\Entity\SiteSettings;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -364,7 +366,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
             'pageviews' => 12, 'unique_visitors' => 9,
         ]);
 
-        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $subject = $this->createControllerWithSites(['main' => 1], [8 => 'main'], ['main']);
         $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
 
         $body = (string)$subject->indexAction($request)->getBody();
@@ -373,15 +375,89 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('Absprungrate (gemessen)', $body);
     }
 
+    #[Test]
+    public function indexActionHidesEngagementSectionForDisabledSiteWithoutData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => (new \DateTimeImmutable('today'))->getTimestamp(), 'site_identifier' => 'main', 'page_id' => 8,
+            'language_uid' => 0, 'pageviews' => 12, 'unique_visitors' => 9,
+        ]);
+        $subject = $this->createControllerWithSites(['main' => 1], [8 => 'main']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('analytics-kpis', $body);
+        self::assertStringNotContainsString('analytics-engagement', $body);
+        self::assertStringNotContainsString('Noch keine Engagement-Daten', $body);
+    }
+
+    #[Test]
+    public function indexActionShowsEngagementDataOfDisabledSite(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => (new \DateTimeImmutable('today'))->getTimestamp(), 'site_identifier' => 'main', 'page_id' => 8,
+            'language_uid' => 0, 'pageviews' => 20, 'engaged_views' => 10, 'engaged_ms_sum' => 150000,
+        ]);
+        $subject = $this->createControllerWithSites(['main' => 1], [8 => 'main']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Absprungrate (gemessen)', $body);
+    }
+
+    #[Test]
+    public function viewMenuHidesEventsWithoutEnabledSiteAndWithoutEventData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Jahresbericht', $body);
+        self::assertStringNotContainsString('view=events', $body);
+    }
+
+    #[Test]
+    public function viewMenuShowsEventsForEnabledSite(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8], [], ['site-a']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8']);
+
+        self::assertStringContainsString('view=events', (string)$subject->indexAction($request)->getBody());
+    }
+
+    #[Test]
+    public function viewMenuShowsEventsWhenEventDataExist(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->insertSummaryCustomEvent('site-a', 20, 'cta', 'click', 1, 1);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8']);
+
+        self::assertStringContainsString('view=events', (string)$subject->indexAction($request)->getBody());
+    }
+
     /**
      * @param array<string,int> $sites identifier => root page id
      * @param array<int,string> $siteByPageId page id => identifier
+     * @param string[] $engagementSites identifiers of sites with engagement tracking enabled
      */
-    private function createControllerWithSites(array $sites, array $siteByPageId = []): AnalyticsModuleController
+    private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController
     {
         $siteObjects = [];
         foreach ($sites as $identifier => $rootPageId) {
-            $siteObjects[$identifier] = new Site($identifier, $rootPageId, ['base' => 'https://' . $identifier . '.example.com/']);
+            $siteObjects[$identifier] = new Site($identifier, $rootPageId, [
+                'base' => 'https://' . $identifier . '.example.com/',
+                'analytics' => ['enabled' => true],
+            ], SiteSettings::create(new Settings([
+                'analytics.engagement.enabled' => in_array($identifier, $engagementSites, true),
+            ])));
         }
         $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn(array_values($siteObjects));

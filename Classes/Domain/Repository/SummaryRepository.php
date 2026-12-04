@@ -421,6 +421,30 @@ class SummaryRepository
         return $this->sumSiteColumnForPeriod('measured_visitors', $siteIdentifier, $days, $offsetDays);
     }
 
+    /**
+     * Whether any aggregated custom events exist for one of the sites (any period).
+     *
+     * @param string[] $siteIdentifiers
+     */
+    public function hasCustomEventData(array $siteIdentifiers): bool
+    {
+        if ($siteIdentifiers === []) {
+            return false;
+        }
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
+
+        return $queryBuilder
+            ->selectLiteral('1')
+            ->from('tx_analytics_summary_custom_event')
+            ->where($queryBuilder->expr()->in(
+                'site_identifier',
+                $queryBuilder->createNamedParameter($siteIdentifiers, Connection::PARAM_STR_ARRAY)
+            ))
+            ->setMaxResults(1)
+            ->executeQuery()
+            ->fetchOne() !== false;
+    }
+
     private function sumSiteColumnForPeriod(string $column, string $siteIdentifier, int $days, int $offsetDays): int
     {
         [$from, $to] = $this->periodBounds($days, $offsetDays);

@@ -34,7 +34,7 @@ class EngagementScriptListenerTest extends FunctionalTestCase
         ],
     ];
 
-    private function setUpSite(bool $engagement, string $consentMode = 'manual'): void
+    private function setUpSite(bool $engagement, string $consentMode = 'manual', array $analytics = []): void
     {
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/engagement_pages.csv');
         $this->setUpFrontendRootPage(1, [], ['config' => "page = PAGE\npage.10 = TEXT\npage.10.value = hello\n"]);
@@ -49,7 +49,7 @@ class EngagementScriptListenerTest extends FunctionalTestCase
                 'locale' => 'en_US.UTF-8',
                 'base' => '/',
             ]],
-            'analytics' => ['enabled' => true],
+            'analytics' => ['enabled' => true] + $analytics,
         ]));
         file_put_contents($configPath . '/settings.yaml', Yaml::dump([
             'analytics' => ['engagement' => [
@@ -104,6 +104,28 @@ class EngagementScriptListenerTest extends FunctionalTestCase
 
         self::assertStringContainsString('hello', $html);
         self::assertStringNotContainsString('dm-analytics', $html);
+        self::assertStringNotContainsString('engagement.js', $html);
+    }
+
+    #[Test]
+    public function noScriptOnExcludedPageId(): void
+    {
+        $this->setUpSite(true, 'manual', ['excludePageIds' => [1]]);
+
+        $html = (string)$this->fetch('/')->getBody();
+
+        self::assertStringContainsString('hello', $html);
+        self::assertStringNotContainsString('engagement.js', $html);
+    }
+
+    #[Test]
+    public function noScriptOnExcludedDoktype(): void
+    {
+        $this->setUpSite(true, 'manual', ['excludeDoktypes' => [1]]);
+
+        $html = (string)$this->fetch('/')->getBody();
+
+        self::assertStringContainsString('hello', $html);
         self::assertStringNotContainsString('engagement.js', $html);
     }
 }

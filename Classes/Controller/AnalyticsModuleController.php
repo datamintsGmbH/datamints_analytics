@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Controller;
 
 use Datamints\Analytics\Configuration\AnalyticsSiteSettings;
+use Datamints\Analytics\Configuration\EngagementSettings;
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\Dashboard\DimensionLabels;
 use Datamints\Analytics\Domain\Repository\PageRepository;
@@ -121,10 +122,7 @@ class AnalyticsModuleController
             return $this->renderEventsView($request, $moduleTemplate, $pageId);
         }
 
-        $days = (int)($request->getQueryParams()['days'] ?? 7);
-        if (!in_array($days, self::DAYS_OPTIONS, true)) {
-            $days = 7;
-        }
+        $days = $this->parseDays($request);
 
         if ($pageId === 0) {
             $contentPageIds = [];
@@ -188,7 +186,7 @@ class AnalyticsModuleController
         $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
 
         $moduleTemplate->assignMultiple([
-            'engagement' => $this->buildEngagementViewModel($pageId, $days),
+            'engagement' => $this->buildEngagementViewModel($pageId, $days, $this->isEngagementEnabledForPage($pageId)),
             'noPageSelected' => false,
             'pageId' => $pageId,
             'pageTitle' => $this->pageRepository->getTitleAndSlug($pageId)['title'] ?? '',
@@ -255,11 +253,12 @@ class AnalyticsModuleController
     /**
      * @return array<string,mixed>
      */
-    private function buildEngagementViewModel(int $pageId, int $days): array
+    private function buildEngagementViewModel(int $pageId, int $days, bool $enabled): array
     {
         $current = $this->summaryRepository->getEngagementForPage($pageId, $days);
         if ($current['engaged_views'] === 0) {
-            return ['hasData' => false];
+            // The "no data yet" hint only makes sense where the script is enabled.
+            return ['visible' => $enabled, 'hasData' => false];
         }
         // The current period spans $days + 1 day buckets, the previous one the same number.
         $previous = $this->summaryRepository->getEngagementForPage($pageId, $days, $days + 1);
@@ -294,6 +293,7 @@ class AnalyticsModuleController
         }
 
         return [
+            'visible' => true,
             'hasData' => true,
             'basisPercent' => $current['pageviews'] > 0 ? (int)round($current['engaged_views'] / $current['pageviews'] * 100) : 0,
             'avgLabel' => $this->formatDuration($current['engaged_ms_avg']),
@@ -392,12 +392,43 @@ class AnalyticsModuleController
         return AnalyticsSiteSettings::fromSiteConfiguration($siteConfiguration)->excludeDoktypes;
     }
 
+    private function isEngagementEnabledForPage(int $pageId): bool
+    {
+        try {
+            return EngagementSettings::fromSite($this->siteFinder->getSiteByPageId($pageId))->enabled;
+        } catch (\TYPO3\CMS\Core\Exception\SiteNotFoundException $exception) {
+            return false;
+        }
+    }
+
+    /**
+     * The events view only appears where it can show something: a site with engagement
+     * tracking enabled or already collected custom events.
+     */
+    private function hasEventsView(): bool
+    {
+        $sites = $this->accessibleSiteResolver->getAccessibleSites();
+        foreach ($sites as $site) {
+            if (EngagementSettings::fromSite($site)->enabled) {
+                return true;
+            }
+        }
+
+        return $this->summaryRepository->hasCustomEventData(
+            array_values(array_map(static fn ($site): string => $site->getIdentifier(), $sites))
+        );
+    }
+
     private function addViewMenu(ModuleTemplate $moduleTemplate, int $pageId, string $currentView): void
     {
         $menuRegistry = $moduleTemplate->getDocHeaderComponent()->getMenuRegistry();
         $menu = $this->componentFactory->createMenu();
         $menu->setIdentifier('AnalyticsModuleViewMenu');
-        foreach (['overview' => 'Übersicht', 'yearly' => 'Jahresbericht', 'events' => 'Events'] as $key => $label) {
+        $views = ['overview' => 'Übersicht', 'yearly' => 'Jahresbericht'];
+        if ($currentView === 'events' || $this->hasEventsView()) {
+            $views['events'] = 'Events';
+        }
+        foreach ($views as $key => $label) {
             $menuItem = $this->componentFactory->createMenuItem()
                 ->setTitle($label)
                 ->setHref((string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'view' => $key]))

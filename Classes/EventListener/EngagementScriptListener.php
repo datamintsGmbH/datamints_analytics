@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Datamints\Analytics\EventListener;
 
+use Datamints\Analytics\Configuration\AnalyticsSiteSettings;
 use Datamints\Analytics\Configuration\EngagementSettings;
+use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Engagement\ScriptTagBuilder;
 use Datamints\Analytics\Middleware\CollectMiddleware;
 use Psr\Http\Message\ServerRequestInterface;
@@ -22,6 +24,10 @@ use TYPO3\CMS\Core\Site\Entity\SiteLanguage;
 #[AsEventListener(identifier: 'datamints-analytics/engagement-script')]
 final class EngagementScriptListener
 {
+    public function __construct(private readonly PageRepository $pageRepository)
+    {
+    }
+
     public function __invoke(BeforeJavaScriptsRenderingEvent $event): void
     {
         if ($event->isInline() || $event->isPriority()) {
@@ -42,6 +48,13 @@ final class EngagementScriptListener
         if (!$settings->enabled || $settings->modules === []) {
             return;
         }
+        // Same exclusions as the TrackingMiddleware: no pageview, nothing to enrich.
+        $pageId = $routing->getPageId();
+        $siteSettings = AnalyticsSiteSettings::fromSiteConfiguration($site->getConfiguration());
+        if (in_array($pageId, $siteSettings->excludePageIds, true)
+            || in_array($this->pageRepository->getDoktype($pageId), $siteSettings->excludeDoktypes, true)) {
+            return;
+        }
 
         $event->getAssetCollector()->addJavaScript(
             'datamints-analytics-engagement',
@@ -49,7 +62,7 @@ final class EngagementScriptListener
             ScriptTagBuilder::build(
                 $settings,
                 CollectMiddleware::endpointPath($site),
-                $routing->getPageId(),
+                $pageId,
                 $language->getLanguageId()
             )
         );
