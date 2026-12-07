@@ -1333,6 +1333,19 @@ class SummaryRepository
 
     public function rebuildDay(int $day, string $siteIdentifier): void
     {
+        // All summary tables of the day are replaced in one transaction: if a
+        // later step fails, the day keeps its previous, complete state instead
+        // of ending up half-rebuilt (and the cumulative visitor_seen table
+        // stays consistent with it).
+        GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getConnectionForTable('tx_analytics_event')
+            ->transactional(function () use ($day, $siteIdentifier): void {
+                $this->rebuildDayInCurrentTransaction($day, $siteIdentifier);
+            });
+    }
+
+    private function rebuildDayInCurrentTransaction(int $day, string $siteIdentifier): void
+    {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
         $dayStart = $day;
         $dayEnd = $day + 86399;

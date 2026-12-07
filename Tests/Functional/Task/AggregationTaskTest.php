@@ -77,6 +77,39 @@ class AggregationTaskTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function rebuildDayKeepsPreviousSummaryWhenALaterStepFails(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $event = [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ];
+        $connection->insert('tx_analytics_event', $event);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        // A second hit arrives, then the last aggregation step fails.
+        $connection->insert('tx_analytics_event', ['visitor_hash' => 'hash-b'] + $event);
+        $connection->executeStatement('RENAME TABLE tx_analytics_summary_visitor_type TO tx_analytics_summary_visitor_type_off');
+        try {
+            $summaryRepository->rebuildDay($day, 'main');
+            self::fail('rebuildDay() should fail while a summary table is missing');
+        } catch (\Throwable) {
+            // expected
+        } finally {
+            $connection->executeStatement('RENAME TABLE tx_analytics_summary_visitor_type_off TO tx_analytics_summary_visitor_type');
+        }
+
+        // The page summary written before the failure must be rolled back:
+        // the day stays complete in its previous state instead of half-rebuilt.
+        $rows = $summaryRepository->getPageSummary(8, 1);
+        self::assertCount(1, $rows);
+        self::assertSame(1, (int)$rows[0]['pageviews']);
+    }
+
+    #[Test]
     public function aggregationUsesUtcDayBucketFromGetDaysNeedingAggregation(): void
     {
         $requestTime = (new \DateTimeImmutable('now'))->getTimestamp();
