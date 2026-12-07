@@ -53,12 +53,11 @@ Pass the files with the glob; Node 24 rejects a directory argument.
 
 The unit tests and the JavaScript tests need nothing but PHP or Node. The functional tests need a
 reachable MySQL/MariaDB (and the `mysqli` extension in PHP), for example the database of a DDEV
-project. Exclude the one known failing test (`GenericTcaLabelContentContextResolver` uses
-`getSchemaManager()`, which was removed in Doctrine DBAL 4):
+project:
 
 ```bash
 .Build/bin/phpunit -c .Build/vendor/typo3/testing-framework/Resources/Core/Build/FunctionalTests.xml \
-    --exclude-group known-failure Tests/Functional
+    Tests/Functional
 ```
 
 ## Notes on the TYPO3 14 migration

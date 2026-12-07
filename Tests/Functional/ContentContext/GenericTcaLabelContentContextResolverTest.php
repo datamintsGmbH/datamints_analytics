@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\ContentContext;
 
 use Datamints\Analytics\ContentContext\GenericTcaLabelContentContextResolver;
-use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -133,9 +132,7 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
      * display for this exact real route, even after the tableName-lookup and
      * argument-remap fixes.
      */
-    // Known failure: production tableHasColumn() uses Connection::getSchemaManager(), removed in DBAL 4 (TYPO3 14); the exception is swallowed and null returned.
     #[Test]
-    #[Group('known-failure')]
     public function fallsBackToPlainTitleColumnWhenTableHasNoTca(): void
     {
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_test_no_tca');
