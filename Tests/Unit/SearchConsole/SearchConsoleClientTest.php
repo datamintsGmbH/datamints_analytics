@@ -7,6 +7,7 @@ namespace Datamints\Analytics\Tests\Unit\SearchConsole;
 use Datamints\Analytics\SearchConsole\SearchConsoleClient;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Http\RequestFactory;
 
@@ -35,9 +36,7 @@ class SearchConsoleClientTest extends TestCase
         parent::tearDown();
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function queryExchangesJwtForTokenThenCallsSearchAnalytics(): void
     {
         $requestFactory = $this->createMock(RequestFactory::class);
@@ -54,9 +53,7 @@ class SearchConsoleClientTest extends TestCase
         self::assertSame([['keys' => ['/foo'], 'clicks' => 3.0, 'impressions' => 10.0, 'position' => 4.5]], $rows);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function queryBuildsAValidRs256Jwt(): void
     {
         $requestFactory = $this->createMock(RequestFactory::class);

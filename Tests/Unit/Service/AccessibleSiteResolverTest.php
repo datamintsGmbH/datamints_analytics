@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Site\Entity\Site;
@@ -29,18 +30,16 @@ class AccessibleSiteResolverTest extends TestCase
         parent::tearDown();
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function adminUserGetsAllSitesAndTheirRootPageIds(): void
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
         $siteB = new Site('site-b', 2, ['base' => 'https://b.example.com/']);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$siteA, $siteB]);
 
-        $beUser = $this->createMock(BackendUserAuthentication::class);
+        $beUser = $this->createStub(BackendUserAuthentication::class);
         $beUser->method('isAdmin')->willReturn(true);
         $GLOBALS['BE_USER'] = $beUser;
 
@@ -50,22 +49,20 @@ class AccessibleSiteResolverTest extends TestCase
         self::assertSame([1, 2], $subject->getAccessibleSiteRootPageIds());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function nonAdminUserOnlyGetsSitesInsideTheirWebMount(): void
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
         $siteB = new Site('site-b', 2, ['base' => 'https://b.example.com/']);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$siteA, $siteB]);
 
-        $beUser = $this->createMock(BackendUserAuthentication::class);
+        $beUser = $this->createStub(BackendUserAuthentication::class);
         $beUser->method('isAdmin')->willReturn(false);
         $beUser->method('isInWebMount')->willReturnMap([
-            [1, '', null, null],
-            [2, '', null, 2],
+            [1, null],
+            [2, 2],
         ]);
         $GLOBALS['BE_USER'] = $beUser;
 
@@ -75,14 +72,12 @@ class AccessibleSiteResolverTest extends TestCase
         self::assertSame([2], array_values($subject->getAccessibleSiteRootPageIds()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function withoutBackendUserAllSitesAreConsideredAccessible(): void
     {
         $siteA = new Site('site-a', 1, ['base' => 'https://a.example.com/']);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$siteA]);
 
         $GLOBALS['BE_USER'] = null;

@@ -202,3 +202,103 @@
     color: var(--analytics-text-variant);
     font-variant-numeric: tabular-nums;
 }
+
+/* Engagement section: scroll-depth funnel (plain div bars) */
+.analytics-engagement-basis {
+    margin-inline-start: calc(var(--typo3-spacing, 1rem) * 0.5);
+    font-size: 0.75rem;
+    font-weight: normal;
+    color: var(--analytics-text-variant);
+}
+
+.analytics-funnel {
+    display: grid;
+    gap: calc(var(--typo3-spacing, 1rem) * 0.375);
+}
+
+.analytics-funnel-row {
+    display: grid;
+    grid-template-columns: 3.5rem 1fr 4rem;
+    align-items: center;
+    gap: var(--typo3-spacing, 1rem);
+}
+
+.analytics-funnel-label,
+.analytics-funnel-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--analytics-text-variant);
+}
+
+.analytics-funnel-value {
+    text-align: end;
+}
+
+.analytics-funnel-track {
+    height: 1.25rem;
+    overflow: hidden;
+    border-radius: var(--typo3-component-border-radius, 4px);
+    background: var(--typo3-component-border-color, color-mix(in srgb, currentColor, transparent 85%));
+}
+
+.analytics-funnel-bar {
+    height: 100%;
+    background: var(--analytics-accent);
+}
+
+/* Events view */
+.analytics-head-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--typo3-spacing, 1rem);
+}
+
+.analytics-events-category {
+    margin-bottom: calc(var(--typo3-spacing, 1rem) * 0.5);
+    border: 1px solid var(--typo3-component-border-color, color-mix(in srgb, currentColor, transparent 80%));
+    border-radius: var(--typo3-component-border-radius, 4px);
+    background: var(--typo3-component-bg, transparent);
+}
+
+.analytics-events-category > summary {
+    display: grid;
+    grid-template-columns: 1fr auto 6rem;
+    align-items: baseline;
+    gap: var(--typo3-spacing, 1rem);
+    padding: calc(var(--typo3-spacing, 1rem) * 0.5) var(--typo3-spacing, 1rem);
+    cursor: pointer;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.analytics-events-category > summary .analytics-kpi-trend {
+    margin-top: 0;
+    padding-top: 0;
+    justify-content: flex-end;
+    font-weight: normal;
+}
+
+.analytics-events-category .table-fit {
+    padding: 0 var(--typo3-spacing, 1rem) calc(var(--typo3-spacing, 1rem) * 0.5);
+}
+
+.analytics .table .analytics-trend-compact {
+    padding-top: 0;
+    justify-content: flex-end;
+}
+
+.analytics-event-selected {
+    --bs-table-bg: var(--analytics-accent-subtle);
+    --bs-table-striped-bg: var(--analytics-accent-subtle);
+    font-weight: 600;
+}
+
+.analytics-snippet {
+    max-width: 100%;
+    overflow-x: auto;
+    padding: calc(var(--typo3-spacing, 1rem) * 0.75) var(--typo3-spacing, 1rem);
+    border: 1px solid var(--typo3-component-border-color, color-mix(in srgb, currentColor, transparent 80%));
+    border-radius: var(--typo3-component-border-radius, 4px);
+    background: var(--typo3-component-bg, transparent);
+    color: inherit;
+}

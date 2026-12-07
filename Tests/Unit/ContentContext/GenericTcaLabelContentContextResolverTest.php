@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\ContentContext;
 
 use Datamints\Analytics\ContentContext\GenericTcaLabelContentContextResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -18,15 +19,13 @@ class GenericTcaLabelContentContextResolverTest extends TestCase
             'routeEnhancers' => $routeEnhancers,
         ]);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
 
         return new GenericTcaLabelContentContextResolver($siteFinder);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function supportsNamespaceWithTableNameAspect(): void
     {
         $subject = $this->buildResolverWithRouteEnhancers([
@@ -47,9 +46,7 @@ class GenericTcaLabelContentContextResolverTest extends TestCase
         self::assertFalse($subject->supports('tx_unknown_pi1'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function doesNotSupportAspectsWithoutTableName(): void
     {
         $subject = $this->buildResolverWithRouteEnhancers([
@@ -73,9 +70,7 @@ class GenericTcaLabelContentContextResolverTest extends TestCase
         self::assertFalse($subject->supports('tx_blog_posts'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveLabelReturnsNullWhenNamespaceUnsupported(): void
     {
         $subject = $this->buildResolverWithRouteEnhancers([]);
@@ -83,9 +78,7 @@ class GenericTcaLabelContentContextResolverTest extends TestCase
         self::assertNull($subject->resolveLabel('tx_unknown_pi1', 'title:1'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveLabelReturnsNullForNonNumericIdentifier(): void
     {
         $subject = $this->buildResolverWithRouteEnhancers([
@@ -114,9 +107,8 @@ class GenericTcaLabelContentContextResolverTest extends TestCase
      * remap their aspect key this way; a resolver that
      * only ever looked up by the raw aspect key (as an earlier version of
      * this class did) would never find the table for ANY of them.
-     *
-     * @test
      */
+    #[Test]
     public function supportsUsesFinalArgumentNameAfterRouteArgumentsRemap(): void
     {
         $subject = $this->buildResolverWithRouteEnhancers([

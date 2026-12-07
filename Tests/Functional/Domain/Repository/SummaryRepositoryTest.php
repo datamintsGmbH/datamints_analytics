@@ -5,15 +5,25 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Domain\Repository;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SummaryRepositoryTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
     private SummaryRepository $subject;
+
+    private int $twoDaysAgo;
+
+    private int $tenDaysAgo;
 
     protected function setUp(): void
     {
@@ -21,6 +31,8 @@ class SummaryRepositoryTest extends FunctionalTestCase
         $this->subject = new SummaryRepository();
 
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $this->twoDaysAgo = (new \DateTimeImmutable('today -2 days'))->getTimestamp();
+        $this->tenDaysAgo = (new \DateTimeImmutable('today -10 days'))->getTimestamp();
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
         $connection->insert('tx_analytics_summary_page', [
             'day' => $today, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
@@ -39,6 +51,17 @@ class SummaryRepositoryTest extends FunctionalTestCase
         $siteConnection->insert('tx_analytics_summary_site', [
             'day' => $today, 'site_identifier' => 'main', 'pageviews' => 15, 'unique_visitors' => 9,
         ]);
+
+        // Fixture for the range queries: only today and twoDaysAgo lie inside the tested ranges.
+        foreach ([[$today, 10, 8], [$this->twoDaysAgo, 4, 3], [$this->tenDaysAgo, 999, 99]] as [$day, $pageviews, $uniqueVisitors]) {
+            $connection->insert('tx_analytics_summary_page', [
+                'day' => $day, 'site_identifier' => 'range-test-site', 'page_id' => 50, 'language_uid' => 0,
+                'content_namespace' => null, 'content_identifier' => null, 'pageviews' => $pageviews, 'unique_visitors' => $uniqueVisitors,
+            ]);
+            $siteConnection->insert('tx_analytics_summary_site', [
+                'day' => $day, 'site_identifier' => 'range-test-site', 'pageviews' => $pageviews, 'unique_visitors' => $uniqueVisitors,
+            ]);
+        }
 
         $deviceConnection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_device');
         $deviceConnection->insert('tx_analytics_summary_device', ['day' => $today, 'site_identifier' => 'main', 'page_id' => 8, 'device_type' => 'desktop', 'hits' => 6]);
@@ -65,9 +88,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         $transitionConnection->insert('tx_analytics_summary_transition', ['day' => $today, 'site_identifier' => 'main', 'from_page_id' => 5, 'to_page_id' => 8, 'hits' => 2]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageSummaryGroupsByContentIdentifier(): void
     {
         $rows = $this->subject->getPageSummary(8, 30);
@@ -77,9 +98,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(3, (int)$newsRow['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDeviceBreakdownForSitesSumsAcrossPages(): void
     {
         $breakdown = $this->subject->getDeviceBreakdownForSites(['main'], 7);
@@ -88,17 +107,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(4, $breakdown['mobile']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDeviceBreakdownForSitesReturnsEmptyArrayForNoSites(): void
     {
         self::assertSame([], $this->subject->getDeviceBreakdownForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getBrowserBreakdownForSitesSumsAcrossPages(): void
     {
         $breakdown = $this->subject->getBrowserBreakdownForSites(['main'], 7);
@@ -107,9 +122,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(3, $breakdown['firefox']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopPagesForSitesReturnsDescendingLimitedList(): void
     {
         $top = $this->subject->getTopPagesForSites(['main'], 7, 1);
@@ -119,9 +132,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(10, $top[0]['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDeviceBreakdownForPageOnlyIncludesThatPage(): void
     {
         $breakdown = $this->subject->getDeviceBreakdownForPage(8, 7);
@@ -129,9 +140,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['desktop' => 6, 'mobile' => 4], $breakdown);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getBrowserBreakdownForPageOnlyIncludesThatPage(): void
     {
         $breakdown = $this->subject->getBrowserBreakdownForPage(8, 7);
@@ -139,9 +148,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['chrome' => 7, 'firefox' => 3], $breakdown);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getReferrerTypeBreakdownForPageGroupsByType(): void
     {
         $breakdown = $this->subject->getReferrerTypeBreakdownForPage(8, 7);
@@ -150,9 +157,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(5, $breakdown['search']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopReferrerHostsForPageReturnsDescendingList(): void
     {
         $top = $this->subject->getTopReferrerHostsForPage(8, 7, 5);
@@ -161,9 +166,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(4, $top[0]['hits']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsForPageIdsSumsAcrossContentItems(): void
     {
         $map = $this->subject->getPageviewsForPageIds([8, 5], 7);
@@ -172,9 +175,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(5, $map[5]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsForPageIdsOmitsPageIdsWithoutData(): void
     {
         $map = $this->subject->getPageviewsForPageIds([8, 999999], 7);
@@ -182,17 +183,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame([8 => 10], $map);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsForPageIdsReturnsEmptyArrayForEmptyInput(): void
     {
         self::assertSame([], $this->subject->getPageviewsForPageIds([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchLandingPageviewsForSitesOnlyCountsSearchReferrers(): void
     {
         $map = $this->subject->getSearchLandingPageviewsForSites(['main'], 7);
@@ -201,17 +198,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame([8 => 5], $map);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchLandingPageviewsForSitesReturnsEmptyArrayForNoSites(): void
     {
         self::assertSame([], $this->subject->getSearchLandingPageviewsForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getNextPageHitsForPageOnlyIncludesTransitionsFromThatPage(): void
     {
         $map = $this->subject->getNextPageHitsForPage(8, 7);
@@ -221,17 +214,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertCount(2, $map);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getNextPageHitsForPageReturnsEmptyArrayWhenNoTransitionsExist(): void
     {
         self::assertSame([], $this->subject->getNextPageHitsForPage(999999, 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTrafficTypeBreakdownForSitesSumsAcrossPages(): void
     {
         $breakdown = $this->subject->getTrafficTypeBreakdownForSites(['main'], 7);
@@ -240,17 +229,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(2, $breakdown['bot']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTrafficTypeBreakdownForSitesReturnsEmptyArrayForNoSites(): void
     {
         self::assertSame([], $this->subject->getTrafficTypeBreakdownForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTrafficTypeBreakdownForPageOnlyIncludesThatPage(): void
     {
         $breakdown = $this->subject->getTrafficTypeBreakdownForPage(8, 7);
@@ -258,9 +243,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['human' => 8, 'bot' => 2], $breakdown);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDailyPageviewsSeriesForRangeExcludesDaysOutsideTheRange(): void
     {
         $series = $this->subject->getDailyPageviewsSeriesForRange(['range-test-site'], $this->twoDaysAgo, $this->twoDaysAgo + 86400);
@@ -269,9 +252,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(4, $series[(new \DateTimeImmutable('@' . $this->twoDaysAgo))->format('Y-m-d')]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopPagesForRangeSumsOnlyWithinRange(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -281,9 +262,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(10 + 4, $rows[0]['pageviews']); // today's 10 + twoDaysAgo's 4, excludes tenDaysAgo's 999
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getPageviewsByPageForRangeReturnsAPlainMap(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -293,34 +272,26 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertArrayNotHasKey(999, $map); // sanity: no stray key from the excluded fixture
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTotalUniqueVisitorsForRangeSumsOnlyWithinRange(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
         self::assertSame(8 + 3, $this->subject->getTotalUniqueVisitorsForRange(['range-test-site'], $this->twoDaysAgo, $today));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getEarliestAggregatedDayReturnsTheOldestDay(): void
     {
         self::assertSame($this->tenDaysAgo, $this->subject->getEarliestAggregatedDay(['range-test-site']));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getEarliestAggregatedDayReturnsNullWithoutAnySites(): void
     {
         self::assertNull($this->subject->getEarliestAggregatedDay([]));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleSummaryForPageComputesCtrAndPositionFromSums(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -343,9 +314,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertEqualsWithDelta(2.75, $summary['position'], 0.001); // (20+90)/40
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleSummaryForPageReturnsZeroesWhenNoData(): void
     {
         self::assertSame(
@@ -354,9 +323,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesForPageOrdersByClicksDescending(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -380,17 +347,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame('lesser query', $queries[1]['query']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesForPageReturnsEmptyArrayWhenNoData(): void
     {
         self::assertSame([], $this->subject->getTopSearchQueriesForPage(999999, 7, 10));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleDailySeriesForSitesSumsAcrossDeviceTypes(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -410,17 +373,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(['clicks' => 5, 'impressions' => 50], $series[$key]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsoleDailySeriesForSitesReturnsEmptyArrayWithoutSites(): void
     {
         self::assertSame([], $this->subject->getSearchConsoleDailySeriesForSites([], 7));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesSiteWideOnlyReadsPageIdZeroRows(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -446,17 +405,13 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertEqualsWithDelta(1.5, $queries[0]['position'], 0.001);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTopSearchQueriesSiteWideReturnsEmptyArrayWithoutSites(): void
     {
         self::assertSame([], $this->subject->getTopSearchQueriesSiteWide([], 7, 10));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsolePageStatsSiteWideGroupsByPageIdAndComputesCtrAndPosition(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -481,11 +436,360 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertEqualsWithDelta(2.75, $stats[0]['position'], 0.001);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getSearchConsolePageStatsSiteWideReturnsEmptyArrayWithoutSites(): void
     {
         self::assertSame([], $this->subject->getSearchConsolePageStatsSiteWide([], 7));
+    }
+
+    private function insertEvent(string $site, int $time, int $pageId, string $visitor, ?int $engagedMs = null, ?int $maxScroll = null, int $isBot = 0, ?string $ns = null, ?string $ident = null, ?bool $beaconMatched = null): int
+    {
+        // Rows with engagement values always had a matched beacon.
+        $beaconMatched ??= $engagedMs !== null;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $connection->insert('tx_analytics_event', [
+            'request_time' => $time, 'site_identifier' => $site, 'page_id' => $pageId, 'language_uid' => 0,
+            'url_path' => '/p', 'visitor_hash' => $visitor, 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            'is_bot' => $isBot, 'engaged_ms' => $engagedMs, 'max_scroll' => $maxScroll,
+            'content_namespace' => $ns, 'content_identifier' => $ident, 'beacon_matched' => (int)$beaconMatched,
+        ]);
+
+        return (int)$connection->lastInsertId();
+    }
+
+    private function insertCustomEvent(string $site, int $eventUid, string $category, string $name, int $created): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_custom_event')->insert('tx_analytics_custom_event', [
+            'event_uid' => $eventUid, 'site_identifier' => $site, 'category' => $category, 'name' => $name, 'created' => $created,
+        ]);
+    }
+
+    #[Test]
+    public function rebuildDayAggregatesEngagementPerPage(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $this->insertEvent('agg', $day + 10, 7, 'a', 10000, 20);
+        $this->insertEvent('agg', $day + 20, 7, 'b', 20000, 25);
+        $this->insertEvent('agg', $day + 30, 7, 'c', 40000, 100);
+        $this->insertEvent('agg', $day + 40, 7, 'd');
+        // other group on the same page (news record) must get its own row and median
+        $this->insertEvent('agg', $day + 50, 7, 'e', 1000, 50, 0, 'tx_news_pi1', 'news:1');
+        $this->insertEvent('agg', $day + 60, 7, 'f', 3000, 75, 0, 'tx_news_pi1', 'news:1');
+        // bot never counts
+        $this->insertEvent('agg', $day + 70, 7, 'bot', 99000, 100, 1);
+
+        $this->subject->rebuildDay($day, 'agg');
+
+        $rows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')
+            ->select(['*'], 'tx_analytics_summary_page', ['site_identifier' => 'agg', 'day' => $day])->fetchAllAssociative();
+        self::assertCount(2, $rows);
+        $byIdent = [];
+        foreach ($rows as $row) {
+            $byIdent[(string)$row['content_identifier']] = $row;
+        }
+        $plain = $byIdent[''];
+        self::assertSame(4, (int)$plain['pageviews']);
+        self::assertSame(3, (int)$plain['engaged_views']);
+        self::assertSame(70000, (int)$plain['engaged_ms_sum']);
+        self::assertSame(20000, (int)$plain['engaged_ms_median']);
+        self::assertSame(2, (int)$plain['scroll_25']);
+        self::assertSame(1, (int)$plain['scroll_50']);
+        self::assertSame(1, (int)$plain['scroll_75']);
+        self::assertSame(1, (int)$plain['scroll_100']);
+        self::assertSame(3, (int)$plain['measured_visitors']);
+        $news = $byIdent['news:1'];
+        self::assertSame(2, (int)$news['engaged_views']);
+        self::assertSame(2000, (int)$news['engaged_ms_median']);
+
+        $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
+            ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
+        self::assertSame(5, (int)$site['measured_visitors']);
+        self::assertSame(5, (int)$site['engaged_views']);
+    }
+
+    #[Test]
+    public function rebuildDayAggregatesCustomEventsPerPage(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $e1 = $this->insertEvent('agg', $day + 10, 7, 'a');
+        $e2 = $this->insertEvent('agg', $day + 20, 7, 'a');
+        $e3 = $this->insertEvent('agg', $day + 30, 7, 'b');
+        $e4 = $this->insertEvent('agg', $day + 40, 8, 'b');
+        $e5 = $this->insertEvent('agg', $day + 50, 8, 'c');
+        $bot = $this->insertEvent('agg', $day + 60, 8, 'bot', null, null, 1);
+        $this->insertCustomEvent('agg', $e1, 'cta', 'click', $day + 10);
+        $this->insertCustomEvent('agg', $e1, 'cta', 'click', $day + 10);
+        $this->insertCustomEvent('agg', $e2, 'cta', 'click', $day + 20);
+        $this->insertCustomEvent('agg', $e3, 'cta', 'click', $day + 30);
+        $this->insertCustomEvent('agg', $e4, 'cta', 'click', $day + 40);
+        $this->insertCustomEvent('agg', $e5, 'form', 'submit', $day + 50);
+        $this->insertCustomEvent('agg', $bot, 'cta', 'click', $day + 60);
+        // belongs to another day -> not counted
+        $old = $this->insertEvent('agg', $day - 100, 7, 'z');
+        $this->insertCustomEvent('agg', $old, 'cta', 'click', $day - 100);
+
+        $this->subject->rebuildDay($day, 'agg');
+
+        $rows = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')
+            ->select(['*'], 'tx_analytics_summary_custom_event', ['site_identifier' => 'agg', 'day' => $day], [], ['page_id' => 'ASC', 'category' => 'ASC'])->fetchAllAssociative();
+        self::assertCount(3, $rows);
+        self::assertSame([7, 'cta', 'click', 4, 2], [(int)$rows[0]['page_id'], $rows[0]['category'], $rows[0]['name'], (int)$rows[0]['hits'], (int)$rows[0]['unique_visitors']]);
+        self::assertSame([8, 'cta', 'click', 1, 1], [(int)$rows[1]['page_id'], $rows[1]['category'], $rows[1]['name'], (int)$rows[1]['hits'], (int)$rows[1]['unique_visitors']]);
+        self::assertSame([8, 'form', 'submit', 1, 1], [(int)$rows[2]['page_id'], $rows[2]['category'], $rows[2]['name'], (int)$rows[2]['hits'], (int)$rows[2]['unique_visitors']]);
+
+        $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
+            ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
+        self::assertSame(3, (int)$site['event_visitors']);
+    }
+
+    #[Test]
+    public function measuredVisitorsCountMatchedBeaconsEvenWithoutEngagementValues(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        // events-only site: beacons matched, engagement never measured
+        $a = $this->insertEvent('agg', $day + 10, 7, 'a', null, null, 0, null, null, true);
+        $this->insertEvent('agg', $day + 20, 7, 'b', null, null, 0, null, null, true);
+        $this->insertEvent('agg', $day + 30, 8, 'b', null, null, 0, null, null, true);
+        // no beacon at all (no consent)
+        $this->insertEvent('agg', $day + 40, 7, 'c');
+        $this->insertCustomEvent('agg', $a, 'cta', 'click', $day + 10);
+
+        $this->subject->rebuildDay($day, 'agg');
+
+        $site = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site')
+            ->select(['*'], 'tx_analytics_summary_site', ['site_identifier' => 'agg', 'day' => $day])->fetchAssociative();
+        self::assertSame(2, (int)$site['measured_visitors']);
+        self::assertSame(1, (int)$site['event_visitors']);
+        self::assertSame(0, (int)$site['engaged_views']);
+        self::assertLessThanOrEqual((int)$site['measured_visitors'], (int)$site['event_visitors'], 'event share must not exceed 100 %');
+
+        $page = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')
+            ->select(['*'], 'tx_analytics_summary_page', ['site_identifier' => 'agg', 'day' => $day, 'page_id' => 7])->fetchAssociative();
+        self::assertSame(2, (int)$page['measured_visitors']);
+        self::assertSame(0, (int)$page['engaged_views']);
+        self::assertSame(3, (int)$page['pageviews']);
+    }
+
+    #[Test]
+    public function rebuildDayIsIdempotentForNewTables(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $e1 = $this->insertEvent('agg', $day + 10, 7, 'a', 40000, 80);
+        $this->insertEvent('agg', $day + 20, 7, 'b', 1000, 10);
+        $this->insertCustomEvent('agg', $e1, 'cta', 'click', $day + 10);
+
+        $snapshot = function () use ($day): array {
+            $result = [];
+            foreach (['tx_analytics_summary_page', 'tx_analytics_summary_site', 'tx_analytics_summary_custom_event', 'tx_analytics_summary_bounce'] as $table) {
+                $rows = $this->getConnectionPool()->getConnectionForTable($table)
+                    ->select(['*'], $table, ['site_identifier' => 'agg', 'day' => $day])->fetchAllAssociative();
+                $result[$table] = array_map(static function (array $row): array {
+                    unset($row['uid']);
+                    return $row;
+                }, $rows);
+            }
+            return $result;
+        };
+
+        $this->subject->rebuildDay($day, 'agg');
+        $first = $snapshot();
+        $this->subject->rebuildDay($day, 'agg');
+
+        self::assertSame($first, $snapshot());
+        self::assertCount(1, $first['tx_analytics_summary_custom_event']);
+        self::assertSame(2, (int)$first['tx_analytics_summary_bounce'][0]['sessions_measured']);
+    }
+
+    #[Test]
+    public function purgeRemovesOldCustomEvents(): void
+    {
+        $now = time();
+        $old = $now - 40 * 86400;
+        $this->insertCustomEvent('agg', 999, 'cta', 'click', $old);
+        $this->insertCustomEvent('agg', 998, 'cta', 'click', $now);
+        $this->insertCustomEvent('other', 997, 'cta', 'click', $old);
+
+        $this->subject->purgeCustomEventsOlderThan('agg', 30);
+
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_custom_event');
+        self::assertSame(1, (int)$connection->count('*', 'tx_analytics_custom_event', ['site_identifier' => 'agg']));
+        self::assertSame(1, (int)$connection->count('*', 'tx_analytics_custom_event', ['site_identifier' => 'other']));
+    }
+
+    #[Test]
+    public function getEngagementForPageComputesRates(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        $old = (new \DateTimeImmutable('today -20 days'))->getTimestamp();
+        $page = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        $row = static fn (int $day, int $lang, int $engaged, int $sum, int $median): array => [
+            'day' => $day, 'site_identifier' => 'eng', 'page_id' => 70, 'language_uid' => $lang,
+            'content_namespace' => null, 'content_identifier' => null, 'pageviews' => 20,
+            'engaged_views' => $engaged, 'engaged_ms_sum' => $sum, 'engaged_ms_median' => $median,
+            'scroll_25' => $engaged, 'scroll_50' => 5, 'scroll_75' => 3, 'scroll_100' => 1,
+        ];
+        $page->insert('tx_analytics_summary_page', $row($today, 0, 10, 100000, 8000));
+        $page->insert('tx_analytics_summary_page', $row($yesterday, 0, 30, 450000, 12000));
+        $page->insert('tx_analytics_summary_page', $row($old, 0, 99, 999999, 1));
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_bounce')->insert('tx_analytics_summary_bounce', [
+            'day' => $today, 'site_identifier' => 'eng', 'page_id' => 70, 'sessions' => 20, 'bounces' => 8,
+            'sessions_measured' => 10, 'bounces_measured' => 4, 'bounces_engaged' => 1,
+        ]);
+
+        $result = $this->subject->getEngagementForPage(70, 7);
+
+        self::assertSame(40, $result['pageviews']);
+        self::assertSame(40, $result['engaged_views']);
+        // (100000 + 450000) / 40
+        self::assertSame(13750, $result['engaged_ms_avg']);
+        // (10 * 8000 + 30 * 12000) / 40
+        self::assertSame(11000, $result['engaged_ms_median']);
+        self::assertSame(['25' => 40, '50' => 10, '75' => 6, '100' => 2], array_map('intval', $result['scroll']));
+        self::assertSame(10, $result['sessions_measured']);
+        self::assertSame(4, $result['bounces_measured']);
+        self::assertSame(1, $result['bounces_engaged']);
+
+        $previous = $this->subject->getEngagementForPage(70, 7, 8 + 12);
+        self::assertSame(99, $previous['engaged_views']);
+    }
+
+    #[Test]
+    public function getEngagementForPageReturnsNullAveragesWithoutData(): void
+    {
+        $result = $this->subject->getEngagementForPage(71, 7);
+
+        self::assertSame(0, $result['engaged_views']);
+        self::assertNull($result['engaged_ms_avg']);
+        self::assertNull($result['engaged_ms_median']);
+        self::assertSame(0, $result['sessions_measured']);
+    }
+
+    #[Test]
+    public function getCustomEventsForPageComputesShare(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $old = (new \DateTimeImmutable('today -20 days'))->getTimestamp();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 72, 'language_uid' => 0,
+            'pageviews' => 10, 'measured_visitors' => 8,
+        ]);
+        $events = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event');
+        $events->insert('tx_analytics_summary_custom_event', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 72, 'category' => 'cta', 'name' => 'click', 'hits' => 9, 'unique_visitors' => 2,
+        ]);
+        $events->insert('tx_analytics_summary_custom_event', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 72, 'category' => 'download', 'name' => 'pdf', 'hits' => 3, 'unique_visitors' => 4,
+        ]);
+        $events->insert('tx_analytics_summary_custom_event', [
+            'day' => $old, 'site_identifier' => 'ev', 'page_id' => 72, 'category' => 'cta', 'name' => 'click', 'hits' => 100, 'unique_visitors' => 50,
+        ]);
+
+        $result = $this->subject->getCustomEventsForPage(72, 7);
+
+        self::assertCount(2, $result);
+        self::assertSame('cta', $result[0]['category']);
+        self::assertSame(9, $result[0]['hits']);
+        self::assertSame(2, $result[0]['unique_visitors']);
+        self::assertEqualsWithDelta(0.25, $result[0]['share'], 0.0001);
+        self::assertSame('pdf', $result[1]['name']);
+        self::assertEqualsWithDelta(0.5, $result[1]['share'], 0.0001);
+    }
+
+    #[Test]
+    public function getCustomEventsForPageReturnsNullShareWithoutMeasuredVisitors(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $today, 'site_identifier' => 'ev', 'page_id' => 73, 'category' => 'cta', 'name' => 'click', 'hits' => 2, 'unique_visitors' => 1,
+        ]);
+
+        $result = $this->subject->getCustomEventsForPage(73, 7);
+
+        self::assertCount(1, $result);
+        self::assertNull($result[0]['share']);
+    }
+    private function insertSummaryCustomEvent(string $site, int $day, int $pageId, string $category, string $name, int $hits, int $visitors): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $day, 'site_identifier' => $site, 'page_id' => $pageId, 'category' => $category, 'name' => $name,
+            'hits' => $hits, 'unique_visitors' => $visitors,
+        ]);
+    }
+
+    #[Test]
+    public function getCustomEventTotalsForSiteKeepsSitesApartAndSupportsOffset(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $previous = (new \DateTimeImmutable('today -9 days'))->getTimestamp();
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 3);
+        $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'click', 2, 2);
+        $this->insertSummaryCustomEvent('site-b', $today, 1, 'cta', 'click', 100, 50);
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'download', 'pdf', 9, 4);
+        $this->insertSummaryCustomEvent('site-a', $previous, 1, 'cta', 'click', 40, 20);
+
+        $current = $this->subject->getCustomEventTotalsForSite('site-a', 7);
+        $before = $this->subject->getCustomEventTotalsForSite('site-a', 7, 8);
+
+        self::assertSame([
+            ['category' => 'download', 'name' => 'pdf', 'hits' => 9, 'unique_visitors' => 4],
+            ['category' => 'cta', 'name' => 'click', 'hits' => 7, 'unique_visitors' => 5],
+        ], $current);
+        self::assertSame([['category' => 'cta', 'name' => 'click', 'hits' => 40, 'unique_visitors' => 20]], $before);
+    }
+
+    #[Test]
+    public function getVisitorsWithEventAndMeasuredVisitorsForSiteSumDailyValuesPerSite(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        $old = (new \DateTimeImmutable('today -30 days'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site');
+        foreach ([['site-a', $today, 10, 4], ['site-a', $yesterday, 6, 1], ['site-a', $old, 99, 99], ['site-b', $today, 1000, 500]] as [$site, $day, $measured, $withEvent]) {
+            $connection->insert('tx_analytics_summary_site', [
+                'day' => $day, 'site_identifier' => $site, 'measured_visitors' => $measured, 'event_visitors' => $withEvent,
+            ]);
+        }
+
+        self::assertSame(16, $this->subject->getMeasuredVisitorsForSite('site-a', 7));
+        self::assertSame(5, $this->subject->getVisitorsWithEventForSite('site-a', 7));
+        self::assertSame(99, $this->subject->getMeasuredVisitorsForSite('site-a', 7, 29));
+        self::assertSame(0, $this->subject->getVisitorsWithEventForSite('unknown', 7));
+    }
+
+    #[Test]
+    public function getDailyCustomEventSeriesByCategoryGroupsByCategoryAndDay(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 3);
+        $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'other', 2, 2);
+        $this->insertSummaryCustomEvent('site-a', $yesterday, 1, 'download', 'pdf', 9, 4);
+        $this->insertSummaryCustomEvent('site-b', $today, 1, 'cta', 'click', 100, 50);
+
+        $series = $this->subject->getDailyCustomEventSeriesByCategory('site-a', 7);
+
+        self::assertSame(['cta' => [date('Y-m-d', $today) => 7], 'download' => [date('Y-m-d', $yesterday) => 9]], $series);
+    }
+
+    #[Test]
+    public function getPagesForCustomEventRanksPagesWithShareOfPageVisitors(): void
+    {
+        $today = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pages = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        $pages->insert('tx_analytics_summary_page', ['day' => $today, 'site_identifier' => 'site-a', 'page_id' => 1, 'language_uid' => 0, 'measured_visitors' => 8]);
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 2);
+        $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'click', 9, 3);
+        $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'other', 50, 40);
+        $this->insertSummaryCustomEvent('site-b', $today, 3, 'cta', 'click', 70, 30);
+
+        $result = $this->subject->getPagesForCustomEvent('site-a', 'cta', 'click', 7);
+
+        self::assertCount(2, $result);
+        self::assertSame(2, $result[0]['page_id']);
+        self::assertSame(9, $result[0]['hits']);
+        self::assertNull($result[0]['share']);
+        self::assertSame(1, $result[1]['page_id']);
+        self::assertEqualsWithDelta(0.25, $result[1]['share'], 0.0001);
     }
 }

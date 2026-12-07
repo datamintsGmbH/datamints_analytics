@@ -11,26 +11,35 @@ use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
 use Datamints\Analytics\Service\PeakDetector;
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
+use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Page\PageRenderer;
+use TYPO3\CMS\Core\Settings\Settings;
 use TYPO3\CMS\Core\Site\Entity\Site;
+use TYPO3\CMS\Core\Site\Entity\SiteSettings;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class AnalyticsModuleControllerTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionRendersWithoutErrorWhenNoPageSelected(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -43,9 +52,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Bitte eine Seite', (string)$response->getBody());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionListsLowTrafficPagesAcrossAllAccessibleSitesWhenNoPageSelected(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -68,7 +75,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         ]);
 
         $site = new Site('test-site', 8, ['base' => 'https://example.com/']);
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
         $accessibleSiteResolver = new AccessibleSiteResolver($siteFinder);
 
@@ -83,7 +90,8 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
             $accessibleSiteResolver,
             $siteFinder,
             GeneralUtility::makeInstance(UriBuilder::class),
-            new PeakDetector()
+            new PeakDetector(),
+            GeneralUtility::makeInstance(ComponentFactory::class)
         );
         $request = $this->createBackendRequest()->withQueryParams([]);
 
@@ -95,9 +103,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Vielbesuchte Seite', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionRendersSummaryForSelectedPage(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -119,9 +125,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('12', (string)$response->getBody());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionIncludesDeviceBrowserAndReferrerBreakdowns(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -154,9 +158,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('www.google.de', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionIncludesTrafficTypeBreakdown(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -186,9 +188,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('"bot":5', $normalized);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionListsSubpagesIncludingOnesWithoutTraffic(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -221,9 +221,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Unbesuchte Unterseite', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionIncludesLanguageBounceAndVisitorTypeBreakdowns(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -267,9 +265,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('25,0&nbsp;%', $body);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function indexActionAssignsSearchConsoleDataForASelectedPage(): void
     {
         $this->setUpBackendUserAndLanguageService();
@@ -298,6 +294,289 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('top query', (string)$response->getBody());
     }
 
+    #[Test]
+    public function indexActionRendersEngagementSectionWithData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'pageviews' => 20, 'unique_visitors' => 9, 'engaged_views' => 10, 'engaged_ms_sum' => 150000,
+            'engaged_ms_median' => 9000, 'scroll_25' => 10, 'scroll_50' => 6, 'scroll_75' => 3, 'scroll_100' => 1,
+            'measured_visitors' => 8,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_summary_bounce')->insert('tx_analytics_summary_bounce', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'sessions' => 4, 'bounces' => 1,
+            'sessions_measured' => 4, 'bounces_measured' => 2, 'bounces_engaged' => 1,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'category' => 'cta', 'name' => 'hero-click',
+            'hits' => 5, 'unique_visitors' => 4,
+        ]);
+
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Absprungrate (gemessen)', $body);
+        self::assertStringContainsString('0:15', $body);
+        self::assertStringContainsString("50,0\u{00A0}%", $body);
+        self::assertStringContainsString('hero-click', $body);
+        self::assertStringContainsString('Basis: 50 % der Aufrufe', $body);
+        self::assertStringNotContainsString('Noch keine Engagement-Daten', $body);
+    }
+
+    #[Test]
+    public function indexActionShowsDashForNullRatesAndShare(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'pageviews' => 20, 'engaged_views' => 10, 'engaged_ms_sum' => 150000, 'engaged_ms_median' => 9000,
+            'scroll_25' => 10, 'measured_visitors' => 0,
+        ]);
+        $pool->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'category' => 'cta', 'name' => 'hero-click',
+            'hits' => 5, 'unique_visitors' => 4,
+        ]);
+
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Absprungrate (gemessen)', $body);
+        self::assertStringNotContainsString("0,0\u{00A0}%", $body);
+        self::assertMatchesRegularExpression('/analytics-kpi-value">–<\/span>\s*<span class="analytics-kpi-label">Absprungrate \(gemessen\)/u', $body);
+        self::assertMatchesRegularExpression('/analytics-kpi-value">–<\/span>\s*<span class="analytics-kpi-label"[^>]*>davon gelesen/u', $body);
+        self::assertMatchesRegularExpression('/hero-click<\/td>.*?<td class="analytics-number">–<\/td>/su', $body);
+    }
+
+    #[Test]
+    public function indexActionShowsHintWithoutEngagementData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'pageviews' => 12, 'unique_visitors' => 9,
+        ]);
+
+        $subject = $this->createControllerWithSites(['main' => 1], [8 => 'main'], ['main']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Noch keine Engagement-Daten', $body);
+        self::assertStringNotContainsString('Absprungrate (gemessen)', $body);
+    }
+
+    #[Test]
+    public function indexActionHidesEngagementSectionForDisabledSiteWithoutData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => (new \DateTimeImmutable('today'))->getTimestamp(), 'site_identifier' => 'main', 'page_id' => 8,
+            'language_uid' => 0, 'pageviews' => 12, 'unique_visitors' => 9,
+        ]);
+        $subject = $this->createControllerWithSites(['main' => 1], [8 => 'main']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('analytics-kpis', $body);
+        self::assertStringNotContainsString('analytics-engagement', $body);
+        self::assertStringNotContainsString('Noch keine Engagement-Daten', $body);
+    }
+
+    #[Test]
+    public function indexActionShowsEngagementDataOfDisabledSite(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => (new \DateTimeImmutable('today'))->getTimestamp(), 'site_identifier' => 'main', 'page_id' => 8,
+            'language_uid' => 0, 'pageviews' => 20, 'engaged_views' => 10, 'engaged_ms_sum' => 150000,
+        ]);
+        $subject = $this->createControllerWithSites(['main' => 1], [8 => 'main']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Absprungrate (gemessen)', $body);
+    }
+
+    #[Test]
+    public function viewMenuHidesEventsWithoutEnabledSiteAndWithoutEventData(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Jahresbericht', $body);
+        self::assertStringNotContainsString('view=events', $body);
+    }
+
+    #[Test]
+    public function viewMenuShowsEventsForEnabledSite(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8], [], ['site-a']);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8']);
+
+        self::assertStringContainsString('view=events', (string)$subject->indexAction($request)->getBody());
+    }
+
+    #[Test]
+    public function viewMenuShowsEventsWhenEventDataExist(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->insertSummaryCustomEvent('site-a', 20, 'cta', 'click', 1, 1);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['id' => '8']);
+
+        self::assertStringContainsString('view=events', (string)$subject->indexAction($request)->getBody());
+    }
+
+    /**
+     * @param array<string,int> $sites identifier => root page id
+     * @param array<int,string> $siteByPageId page id => identifier
+     * @param string[] $engagementSites identifiers of sites with engagement tracking enabled
+     */
+    private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController
+    {
+        $siteObjects = [];
+        foreach ($sites as $identifier => $rootPageId) {
+            $siteObjects[$identifier] = new Site($identifier, $rootPageId, [
+                'base' => 'https://' . $identifier . '.example.com/',
+                'analytics' => ['enabled' => true],
+            ], SiteSettings::create(new Settings([
+                'analytics.engagement.enabled' => in_array($identifier, $engagementSites, true),
+            ])));
+        }
+        $siteFinder = $this->createStub(SiteFinder::class);
+        $siteFinder->method('getAllSites')->willReturn(array_values($siteObjects));
+        $siteFinder->method('getSiteByPageId')->willReturnCallback(
+            static function (int $pageId) use ($siteByPageId, $siteObjects): Site {
+                if (!isset($siteByPageId[$pageId])) {
+                    throw new \TYPO3\CMS\Core\Exception\SiteNotFoundException('none', 1);
+                }
+
+                return $siteObjects[$siteByPageId[$pageId]];
+            }
+        );
+        $pageRepository = GeneralUtility::makeInstance(PageRepository::class);
+
+        return new AnalyticsModuleController(
+            GeneralUtility::makeInstance(ModuleTemplateFactory::class),
+            GeneralUtility::makeInstance(SummaryRepository::class),
+            GeneralUtility::makeInstance(ContentContextResolverRegistry::class),
+            GeneralUtility::makeInstance(PageRenderer::class),
+            $pageRepository,
+            new PageRankingBuilder($pageRepository),
+            new AccessibleSiteResolver($siteFinder),
+            $siteFinder,
+            GeneralUtility::makeInstance(UriBuilder::class),
+            new PeakDetector(),
+            GeneralUtility::makeInstance(ComponentFactory::class)
+        );
+    }
+
+    private function insertSummaryCustomEvent(string $site, int $pageId, string $category, string $name, int $hits, int $visitors): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_custom_event')->insert('tx_analytics_summary_custom_event', [
+            'day' => (new \DateTimeImmutable('today'))->getTimestamp(), 'site_identifier' => $site, 'page_id' => $pageId,
+            'category' => $category, 'name' => $name, 'hits' => $hits, 'unique_visitors' => $visitors,
+        ]);
+    }
+
+    #[Test]
+    public function eventsViewUsesSiteOfSelectedPage(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->insertSummaryCustomEvent('site-a', 20, 'cta', 'event-of-a', 5, 3);
+        $this->insertSummaryCustomEvent('site-b', 31, 'cta', 'event-of-b', 7, 4);
+        $subject = $this->createControllerWithSites(['site-a' => 8, 'site-b' => 30], [31 => 'site-b']);
+        $request = $this->createBackendRequest()->withQueryParams(['view' => 'events', 'id' => '31', 'site' => 'site-a']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('event-of-b', $body);
+        self::assertStringNotContainsString('event-of-a', $body);
+    }
+
+    #[Test]
+    public function eventsViewIgnoresInaccessibleSiteParameter(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->insertSummaryCustomEvent('site-a', 20, 'cta', 'event-of-a', 5, 3);
+        $this->insertSummaryCustomEvent('secret', 40, 'cta', 'event-of-secret', 7, 4);
+        $subject = $this->createControllerWithSites(['site-a' => 8, 'site-b' => 30]);
+        $request = $this->createBackendRequest()->withQueryParams(['view' => 'events', 'site' => 'secret']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('event-of-a', $body);
+        self::assertStringNotContainsString('event-of-secret', $body);
+    }
+
+    #[Test]
+    public function eventsViewShowsPageRankingForSelectedEvent(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $pages = $this->getConnectionPool()->getConnectionForTable('pages');
+        $pages->insert('pages', ['uid' => 20, 'pid' => 8, 'doktype' => 1, 'title' => 'Kontakt <b>Seite</b>', 'slug' => '/kontakt']);
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => (new \DateTimeImmutable('today'))->getTimestamp(), 'site_identifier' => 'site-a', 'page_id' => 20,
+            'language_uid' => 0, 'measured_visitors' => 8,
+        ]);
+        $this->insertSummaryCustomEvent('site-a', 20, 'cta', 'hero-click', 5, 2);
+        $this->insertSummaryCustomEvent('site-a', 21, 'cta', 'other-click', 5, 2);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['view' => 'events', 'event' => 'cta:hero-click']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Seiten mit diesem Event', $body);
+        self::assertStringContainsString('Kontakt &lt;b&gt;Seite&lt;/b&gt;', $body);
+        self::assertStringNotContainsString('Kontakt <b>', $body);
+        self::assertStringContainsString("25,0\u{00A0}%", $body);
+        self::assertMatchesRegularExpression('/view=overview/', $body);
+    }
+
+    #[Test]
+    public function eventsViewIgnoresInvalidEventParameter(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->insertSummaryCustomEvent('site-a', 20, 'cta', 'hero-click', 5, 2);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['view' => 'events', 'event' => 'cta:<script>']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringNotContainsString('Seiten mit diesem Event', $body);
+        self::assertStringNotContainsString('&lt;script&gt;', $body);
+    }
+
+    #[Test]
+    public function eventsViewShowsEmptyState(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $request = $this->createBackendRequest()->withQueryParams(['view' => 'events']);
+
+        $body = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('Noch keine Events erfasst.', $body);
+        self::assertStringContainsString('data-analytics-event', $body);
+        self::assertStringContainsString('data-analytics-category', $body);
+    }
+
     /**
      * ModuleTemplateFactory::create() requires both an authenticated backend user (BE_USER)
      * and an initialized LanguageService (LANG) in $GLOBALS - both are normally set up by the
@@ -306,7 +585,8 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
      */
     private function setUpBackendUserAndLanguageService(): void
     {
-        $backendUser = $this->setUpBackendUserFromFixture(1);
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/be_users.csv');
+        $backendUser = $this->setUpBackendUser(1);
         $GLOBALS['LANG'] = GeneralUtility::makeInstance(LanguageServiceFactory::class)
             ->createFromUserPreferences($backendUser);
     }
@@ -320,7 +600,10 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
      */
     private function createBackendRequest(): ServerRequest
     {
-        $request = (new ServerRequest())->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+        $request = (new ServerRequest('https://typo3-testing.local/typo3/module/web/analytics', 'GET', 'php://input', [], ['HTTP_HOST' => 'typo3-testing.local', 'HTTPS' => 'on', 'SCRIPT_NAME' => '/typo3/index.php']))
+            ->withAttribute('normalizedParams', NormalizedParams::createFromServerParams(['HTTP_HOST' => 'typo3-testing.local', 'HTTPS' => 'on', 'SCRIPT_NAME' => '/typo3/index.php']))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('route', new Route('/module/web/analytics', ['packageName' => 'datamints/analytics']));
         $GLOBALS['TYPO3_REQUEST'] = $request;
 
         return $request;

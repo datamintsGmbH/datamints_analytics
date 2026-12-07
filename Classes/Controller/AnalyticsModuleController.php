@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Controller;
 
 use Datamints\Analytics\Configuration\AnalyticsSiteSettings;
+use Datamints\Analytics\Configuration\EngagementSettings;
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\Dashboard\DimensionLabels;
 use Datamints\Analytics\Domain\Repository\PageRepository;
@@ -117,11 +118,11 @@ class AnalyticsModuleController
         if ($currentView === 'yearly') {
             return $this->renderYearlyReport($request, $moduleTemplate);
         }
-
-        $days = (int)($request->getQueryParams()['days'] ?? 7);
-        if (!in_array($days, self::DAYS_OPTIONS, true)) {
-            $days = 7;
+        if ($currentView === 'events') {
+            return $this->renderEventsView($request, $moduleTemplate, $pageId);
         }
+
+        $days = $this->parseDays($request);
 
         if ($pageId === 0) {
             $contentPageIds = [];
@@ -185,6 +186,7 @@ class AnalyticsModuleController
         $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
 
         $moduleTemplate->assignMultiple([
+            'engagement' => $this->buildEngagementViewModel($pageId, $days, $this->isEngagementEnabledForPage($pageId)),
             'noPageSelected' => false,
             'pageId' => $pageId,
             'pageTitle' => $this->pageRepository->getTitleAndSlug($pageId)['title'] ?? '',
@@ -249,6 +251,102 @@ class AnalyticsModuleController
     }
 
     /**
+     * @return array<string,mixed>
+     */
+    private function buildEngagementViewModel(int $pageId, int $days, bool $enabled): array
+    {
+        $current = $this->summaryRepository->getEngagementForPage($pageId, $days);
+        if ($current['engaged_views'] === 0) {
+            // The "no data yet" hint only makes sense where the script is enabled.
+            return ['visible' => $enabled, 'hasData' => false];
+        }
+        // The current period spans $days + 1 day buckets, the previous one the same number.
+        $previous = $this->summaryRepository->getEngagementForPage($pageId, $days, $days + 1);
+
+        $rates = static fn (array $e): array => [
+            'bounceRate' => $e['sessions_measured'] > 0 ? round($e['bounces_measured'] / $e['sessions_measured'] * 100, 1) : null,
+            'readRate' => $e['bounces_measured'] > 0 ? round($e['bounces_engaged'] / $e['bounces_measured'] * 100, 1) : null,
+        ];
+        $currentRates = $rates($current);
+        $previousRates = $rates($previous);
+        $rateTrend = fn (string $key, bool $higherIsBetter): ?array => $currentRates[$key] !== null && $previousRates[$key] !== null
+            ? $this->buildRateTrend($currentRates[$key], $previousRates[$key], $higherIsBetter)
+            : null;
+        $trendOfNullable = fn (?int $current, ?int $previous): ?array => $this->trendOfNullable($current, $previous);
+        $percentLabel = fn (?float $value): string => $this->percentLabel($value);
+
+        $events = array_map(
+            function (array $event): array {
+                $event['shareLabel'] = $this->percentLabel($event['share'] === null ? null : $event['share'] * 100);
+
+                return $event;
+            },
+            $this->summaryRepository->getCustomEventsForPage($pageId, $days)
+        );
+
+        $scroll = [];
+        foreach ($current['scroll'] as $depth => $count) {
+            $scroll[] = [
+                'depth' => $depth,
+                'percent' => min(100, round($count / $current['engaged_views'] * 100, 1)),
+            ];
+        }
+
+        return [
+            'visible' => true,
+            'hasData' => true,
+            'basisPercent' => $current['pageviews'] > 0 ? (int)round($current['engaged_views'] / $current['pageviews'] * 100) : 0,
+            'avgLabel' => $this->formatDuration($current['engaged_ms_avg']),
+            'medianLabel' => $this->formatDuration($current['engaged_ms_median']),
+            'bounceRateLabel' => $percentLabel($currentRates['bounceRate']),
+            'readRateLabel' => $percentLabel($currentRates['readRate']),
+            'trends' => [
+                'avg' => $trendOfNullable($current['engaged_ms_avg'], $previous['engaged_ms_avg']),
+                'median' => $trendOfNullable($current['engaged_ms_median'], $previous['engaged_ms_median']),
+                'bounceRate' => $rateTrend('bounceRate', false),
+                'readRate' => $rateTrend('readRate', true),
+            ],
+            'previous' => [
+                'avgLabel' => $this->formatDuration($previous['engaged_ms_avg']),
+                'medianLabel' => $this->formatDuration($previous['engaged_ms_median']),
+                'bounceRateLabel' => $percentLabel($previousRates['bounceRate']),
+                'readRateLabel' => $percentLabel($previousRates['readRate']),
+            ],
+            'scroll' => $scroll,
+            'events' => $events,
+        ];
+    }
+
+    /**
+     * @return string e.g. "12,5 %" (non-breaking space), or an en dash without a value
+     */
+    private function percentLabel(?float $value): string
+    {
+        return $value === null ? '–' : number_format($value, 1, ',', '.') . "\u{00A0}%";
+    }
+
+    /**
+     * @return array{label: string, direction: string, sentiment: string}|null
+     */
+    private function trendOfNullable(?int $current, ?int $previous): ?array
+    {
+        return $current !== null && $previous !== null ? $this->buildTrend($current, $previous) : null;
+    }
+
+    /**
+     * @return string m:ss, or an en dash without a value
+     */
+    private function formatDuration(?int $milliseconds): string
+    {
+        if ($milliseconds === null) {
+            return '–';
+        }
+        $seconds = (int)round($milliseconds / 1000);
+
+        return sprintf('%d:%02d', intdiv($seconds, 60), $seconds % 60);
+    }
+
+    /**
      * @param array<int,int> $breakdown language_uid => hits
      * @return array<string,int> resolved label => hits
      */
@@ -294,12 +392,43 @@ class AnalyticsModuleController
         return AnalyticsSiteSettings::fromSiteConfiguration($siteConfiguration)->excludeDoktypes;
     }
 
+    private function isEngagementEnabledForPage(int $pageId): bool
+    {
+        try {
+            return EngagementSettings::fromSite($this->siteFinder->getSiteByPageId($pageId))->enabled;
+        } catch (\TYPO3\CMS\Core\Exception\SiteNotFoundException $exception) {
+            return false;
+        }
+    }
+
+    /**
+     * The events view only appears where it can show something: a site with engagement
+     * tracking enabled or already collected custom events.
+     */
+    private function hasEventsView(): bool
+    {
+        $sites = $this->accessibleSiteResolver->getAccessibleSites();
+        foreach ($sites as $site) {
+            if (EngagementSettings::fromSite($site)->enabled) {
+                return true;
+            }
+        }
+
+        return $this->summaryRepository->hasCustomEventData(
+            array_values(array_map(static fn ($site): string => $site->getIdentifier(), $sites))
+        );
+    }
+
     private function addViewMenu(ModuleTemplate $moduleTemplate, int $pageId, string $currentView): void
     {
         $menuRegistry = $moduleTemplate->getDocHeaderComponent()->getMenuRegistry();
         $menu = $this->componentFactory->createMenu();
         $menu->setIdentifier('AnalyticsModuleViewMenu');
-        foreach (['overview' => 'Übersicht', 'yearly' => 'Jahresbericht'] as $key => $label) {
+        $views = ['overview' => 'Übersicht', 'yearly' => 'Jahresbericht'];
+        if ($currentView === 'events' || $this->hasEventsView()) {
+            $views['events'] = 'Events';
+        }
+        foreach ($views as $key => $label) {
             $menuItem = $this->componentFactory->createMenuItem()
                 ->setTitle($label)
                 ->setHref((string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'view' => $key]))
@@ -369,6 +498,234 @@ class AnalyticsModuleController
     private function dayBucket(\DateTimeImmutable $date): int
     {
         return intdiv($date->getTimestamp(), 86400) * 86400;
+    }
+
+    private function parseDays(ServerRequestInterface $request): int
+    {
+        $days = (int)($request->getQueryParams()['days'] ?? 7);
+
+        return in_array($days, self::DAYS_OPTIONS, true) ? $days : 7;
+    }
+
+    /**
+     * The one site the events view shows: the site of the selected page, else the requested
+     * site, else the first one - always restricted to the sites the user may access.
+     *
+     * @param string[] $accessibleSites
+     */
+    private function resolveEventsSite(ServerRequestInterface $request, int $pageId, array $accessibleSites): string
+    {
+        if ($pageId > 0) {
+            try {
+                $identifier = $this->siteFinder->getSiteByPageId($pageId)->getIdentifier();
+                if (in_array($identifier, $accessibleSites, true)) {
+                    return $identifier;
+                }
+            } catch (\TYPO3\CMS\Core\Exception\SiteNotFoundException $exception) {
+                // fall through to the first accessible site
+            }
+
+            return $accessibleSites[0] ?? '';
+        }
+        $requested = $request->getQueryParams()['site'] ?? null;
+        if (is_string($requested) && in_array($requested, $accessibleSites, true)) {
+            return $requested;
+        }
+
+        return $accessibleSites[0] ?? '';
+    }
+
+    /**
+     * @return array{0: string, 1: string}|null category and name of a valid "category:name" value
+     */
+    private function parseEventParameter(mixed $value): ?array
+    {
+        if (!is_string($value) || substr_count($value, ':') !== 1) {
+            return null;
+        }
+        [$category, $name] = explode(':', $value);
+        foreach ([$category, $name] as $part) {
+            if (preg_match('/^[a-z0-9-]{1,40}\z/', $part) !== 1) {
+                return null;
+            }
+        }
+
+        return [$category, $name];
+    }
+
+    private function renderEventsView(ServerRequestInterface $request, ModuleTemplate $moduleTemplate, int $pageId): ResponseInterface
+    {
+        $days = $this->parseDays($request);
+        $accessibleSites = $this->accessibleSiteResolver->getAccessibleSiteIdentifiers();
+        $site = $this->resolveEventsSite($request, $pageId, $accessibleSites);
+        $selectedEvent = $this->parseEventParameter($request->getQueryParams()['event'] ?? null);
+
+        // The current period spans $days + 1 day buckets, the previous one the same number.
+        $current = $this->summaryRepository->getCustomEventTotalsForSite($site, $days);
+        $previous = $this->summaryRepository->getCustomEventTotalsForSite($site, $days, $days + 1);
+        $measured = $this->summaryRepository->getMeasuredVisitorsForSite($site, $days);
+        $measuredPrevious = $this->summaryRepository->getMeasuredVisitorsForSite($site, $days, $days + 1);
+        $withEvent = $this->summaryRepository->getVisitorsWithEventForSite($site, $days);
+        $withEventPrevious = $this->summaryRepository->getVisitorsWithEventForSite($site, $days, $days + 1);
+
+        $baseArguments = ['view' => 'events', 'days' => $days] + ($pageId > 0 ? ['id' => $pageId] : ($site !== '' ? ['site' => $site] : []));
+        $buildUrl = fn (array $arguments): string => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', $arguments);
+
+        $previousByEvent = [];
+        $previousByCategory = [];
+        foreach ($previous as $row) {
+            $previousByEvent[$row['category'] . ':' . $row['name']] = $row;
+            $previousByCategory[$row['category']] = ($previousByCategory[$row['category']] ?? 0) + $row['hits'];
+        }
+
+        // Categories, biggest first; this order also decides the chart colours.
+        $categories = [];
+        foreach ($current as $row) {
+            $category = $row['category'];
+            $categories[$category] ??= ['name' => $category, 'hits' => 0, 'events' => []];
+            $categories[$category]['hits'] += $row['hits'];
+            $key = $category . ':' . $row['name'];
+            $previousRow = $previousByEvent[$key] ?? null;
+            $categories[$category]['events'][] = [
+                'name' => $row['name'],
+                'hits' => $row['hits'],
+                'unique_visitors' => $row['unique_visitors'],
+                'trend' => $this->trendOfNullable($row['hits'], $previousRow['hits'] ?? null),
+                'previousHits' => $previousRow['hits'] ?? 0,
+                'selected' => $selectedEvent === [$category, $row['name']],
+                'url' => $buildUrl($baseArguments + ['event' => $key]),
+            ];
+        }
+        uasort($categories, static fn (array $a, array $b): int => [$b['hits'], $a['name']] <=> [$a['hits'], $b['name']]);
+        foreach ($categories as $category => &$categoryRow) {
+            $categoryRow['trend'] = $this->trendOfNullable($categoryRow['hits'], $previousByCategory[$category] ?? null);
+            $categoryRow['previousHits'] = $previousByCategory[$category] ?? 0;
+            $categoryRow['open'] = array_filter($categoryRow['events'], static fn (array $event): bool => $event['selected']) !== [];
+        }
+        unset($categoryRow);
+        $categories = array_values($categories);
+
+        $totalHits = array_sum(array_column($current, 'hits'));
+        $previousTotalHits = array_sum(array_column($previous, 'hits'));
+        $visitorShare = $measured > 0 ? round($withEvent / $measured * 100, 1) : null;
+        $visitorSharePrevious = $measuredPrevious > 0 ? round($withEventPrevious / $measuredPrevious * 100, 1) : null;
+
+        $topCategories = [];
+        foreach (array_slice($categories, 0, 2) as $categoryRow) {
+            $topCategories[] = [
+                'name' => $categoryRow['name'],
+                'hits' => $categoryRow['hits'],
+                'trend' => $categoryRow['trend'],
+                'previousHits' => $categoryRow['previousHits'],
+            ];
+        }
+
+        $pageRanking = null;
+        if ($selectedEvent !== null && $site !== '') {
+            $pageRanking = [
+                'category' => $selectedEvent[0],
+                'name' => $selectedEvent[1],
+                'pages' => array_map(
+                    fn (array $row): array => [
+                        'title' => $this->pageRepository->getTitleAndSlug($row['page_id'])['title'],
+                        'pageId' => $row['page_id'],
+                        'hits' => $row['hits'],
+                        'shareLabel' => $this->percentLabel($row['share'] === null ? null : $row['share'] * 100),
+                        'url' => $buildUrl(['id' => $row['page_id'], 'view' => 'overview', 'days' => $days]),
+                    ],
+                    $this->summaryRepository->getPagesForCustomEvent($site, $selectedEvent[0], $selectedEvent[1], $days)
+                ),
+            ];
+        }
+
+        $previousFrom = (intdiv(time(), 86400) - $days - ($days + 1)) * 86400;
+        $previousPeriodLabel = sprintf(
+            '%s – %s',
+            (new \DateTimeImmutable('@' . $previousFrom))->format('d.m.Y'),
+            (new \DateTimeImmutable('@' . ($previousFrom + $days * 86400)))->format('d.m.Y')
+        );
+
+        $siteOptions = [];
+        if ($pageId === 0 && count($accessibleSites) > 1) {
+            foreach ($accessibleSites as $identifier) {
+                $siteOptions[] = [
+                    'identifier' => $identifier,
+                    'active' => $identifier === $site,
+                    'url' => $buildUrl(['view' => 'events', 'days' => $days, 'site' => $identifier]),
+                ];
+            }
+        }
+
+        $moduleTemplate->assignMultiple([
+            'site' => $site,
+            'days' => $days,
+            'daysOptions' => array_map(
+                fn (int $option): array => [
+                    'days' => $option,
+                    'active' => $option === $days,
+                    'url' => $buildUrl(['days' => $option] + $baseArguments),
+                ],
+                self::DAYS_OPTIONS
+            ),
+            'siteOptions' => $siteOptions,
+            'hasData' => $current !== [],
+            'totalHits' => $totalHits,
+            'totalHitsTrend' => $this->buildTrend($totalHits, $previousTotalHits),
+            'previousTotalHits' => $previousTotalHits,
+            'visitorShareLabel' => $this->percentLabel($visitorShare),
+            'visitorShareTrend' => $visitorShare !== null && $visitorSharePrevious !== null
+                ? $this->buildRateTrend($visitorShare, $visitorSharePrevious, true)
+                : null,
+            'previousVisitorShareLabel' => $this->percentLabel($visitorSharePrevious),
+            'topCategories' => $topCategories,
+            'categories' => $categories,
+            'chartJson' => json_encode($this->buildEventChartData($site, $days, array_column($categories, 'name')), JSON_THROW_ON_ERROR),
+            'pageRanking' => $pageRanking,
+            'previousPeriodLabel' => $previousPeriodLabel,
+        ]);
+        $this->addModuleAssets(true);
+
+        return $moduleTemplate->renderResponse('AnalyticsModule/Events');
+    }
+
+    /**
+     * Stacked-bar data: one value per day for each category in the given (colour) order. More
+     * categories than palette slots are folded into a neutral "Sonstige" series.
+     *
+     * @param string[] $categoryOrder
+     * @return array{labels: string[], series: list<array{name: string, data: int[], neutral: bool}>}
+     */
+    private function buildEventChartData(string $site, int $days, array $categoryOrder): array
+    {
+        $byCategory = $this->summaryRepository->getDailyCustomEventSeriesByCategory($site, $days);
+        $labels = [];
+        $firstDay = (intdiv(time(), 86400) - $days) * 86400;
+        for ($day = $firstDay; $day <= $firstDay + $days * 86400; $day += 86400) {
+            $labels[] = (new \DateTimeImmutable('@' . $day))->format('Y-m-d');
+        }
+        $dataFor = static fn (array $categories) => array_map(
+            static function (string $label) use ($byCategory, $categories): int {
+                $sum = 0;
+                foreach ($categories as $category) {
+                    $sum += $byCategory[$category][$label] ?? 0;
+                }
+
+                return $sum;
+            },
+            $labels
+        );
+
+        $maxSeries = 8;
+        $kept = count($categoryOrder) > $maxSeries ? array_slice($categoryOrder, 0, $maxSeries - 1) : $categoryOrder;
+        $series = array_map(
+            static fn (string $category): array => ['name' => $category, 'data' => $dataFor([$category]), 'neutral' => false],
+            $kept
+        );
+        if (count($kept) < count($categoryOrder)) {
+            $series[] = ['name' => 'Sonstige', 'data' => $dataFor(array_slice($categoryOrder, $maxSeries - 1)), 'neutral' => true];
+        }
+
+        return ['labels' => $labels, 'series' => $series];
     }
 
     private function renderYearlyReport(ServerRequestInterface $request, ModuleTemplate $moduleTemplate): ResponseInterface

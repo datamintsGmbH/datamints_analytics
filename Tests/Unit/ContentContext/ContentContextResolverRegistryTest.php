@@ -6,14 +6,13 @@ namespace Datamints\Analytics\Tests\Unit\ContentContext;
 
 use Datamints\Analytics\ContentContext\ContentContextResolverInterface;
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Routing\PageArguments;
 
 class ContentContextResolverRegistryTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function extractContextReturnsFirstScalarDynamicArgument(): void
     {
         $pageArguments = new PageArguments(8, '0', ['tx_news_pi1' => ['news' => 42]]);
@@ -22,9 +21,7 @@ class ContentContextResolverRegistryTest extends TestCase
         self::assertSame(['tx_news_pi1', 'news:42'], $subject->extractContext($pageArguments));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function extractContextReturnsNullsWhenNoDynamicArguments(): void
     {
         $pageArguments = new PageArguments(8, '0', []);
@@ -40,9 +37,8 @@ class ContentContextResolverRegistryTest extends TestCase
      * argument into the STATIC bucket, not the dynamic one - getDynamicArguments()
      * is empty here. The arguments array also always carries Extbase's own
      * "action"/"controller" routing keys alongside the real identifying argument.
-     *
-     * @test
      */
+    #[Test]
     public function extractContextFindsIdentifierInStaticArgumentsAndSkipsActionController(): void
     {
         $matchedArguments = [
@@ -65,9 +61,7 @@ class ContentContextResolverRegistryTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveLabelDelegatesToSupportingResolver(): void
     {
         $resolver = new class implements ContentContextResolverInterface {

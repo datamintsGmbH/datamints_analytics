@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\BrowserClassifier;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class BrowserClassifierTest extends TestCase
 {
-    /**
-     * @test
-     * @dataProvider userAgentProvider
-     */
+    #[Test]
+    #[DataProvider('userAgentProvider')]
     public function classifiesUserAgent(string $userAgent, string $expected): void
     {
         $subject = new BrowserClassifier();
@@ -20,7 +20,7 @@ class BrowserClassifierTest extends TestCase
         self::assertSame($expected, $subject->classify($userAgent));
     }
 
-    public function userAgentProvider(): array
+    public static function userAgentProvider(): array
     {
         return [
             'Edge (contains Chrome and Safari tokens)' => [

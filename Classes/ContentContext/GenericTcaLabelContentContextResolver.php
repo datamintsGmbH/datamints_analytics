@@ -100,7 +100,7 @@ class GenericTcaLabelContentContextResolver implements ContentContextResolverInt
     {
         try {
             $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable($tableName);
-            $columns = $connection->getSchemaManager()->listTableColumns($tableName);
+            $columns = $connection->createSchemaManager()->listTableColumns($tableName);
         } catch (\Throwable $exception) {
             return false;
         }

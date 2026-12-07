@@ -6,23 +6,29 @@ namespace Datamints\Analytics\Tests\Functional\Task;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Task\AggregationTask;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Yaml\Yaml;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Scheduler\Scheduler;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class AggregationTaskTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
-    protected $configurationToUseInTestInstance = [
+    protected array $configurationToUseInTestInstance = [
         'SYS' => ['encryptionKey' => 'test-encryption-key'],
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayAggregatesRawEventsCorrectly(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -51,9 +57,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(2, (int)$rows[0]['unique_visitors']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayIsIdempotent(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -72,9 +76,40 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, (int)$rows[0]['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
+    public function rebuildDayKeepsPreviousSummaryWhenALaterStepFails(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        $event = [
+            'request_time' => $day + 100, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+            'url_path' => '/', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+        ];
+        $connection->insert('tx_analytics_event', $event);
+
+        $summaryRepository = new SummaryRepository();
+        $summaryRepository->rebuildDay($day, 'main');
+
+        // A second hit arrives, then the last aggregation step fails.
+        $connection->insert('tx_analytics_event', ['visitor_hash' => 'hash-b'] + $event);
+        $connection->executeStatement('RENAME TABLE tx_analytics_summary_visitor_type TO tx_analytics_summary_visitor_type_off');
+        try {
+            $summaryRepository->rebuildDay($day, 'main');
+            self::fail('rebuildDay() should fail while a summary table is missing');
+        } catch (\Throwable) {
+            // expected
+        } finally {
+            $connection->executeStatement('RENAME TABLE tx_analytics_summary_visitor_type_off TO tx_analytics_summary_visitor_type');
+        }
+
+        // The page summary written before the failure must be rolled back:
+        // the day stays complete in its previous state instead of half-rebuilt.
+        $rows = $summaryRepository->getPageSummary(8, 1);
+        self::assertCount(1, $rows);
+        self::assertSame(1, (int)$rows[0]['pageviews']);
+    }
+
+    #[Test]
     public function aggregationUsesUtcDayBucketFromGetDaysNeedingAggregation(): void
     {
         $requestTime = (new \DateTimeImmutable('now'))->getTimestamp();
@@ -109,9 +144,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(2, (int)$rows[0]['unique_visitors']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDaysNeedingAggregationReturnsDaysSortedAscending(): void
     {
         $now = (new \DateTimeImmutable('now'))->getTimestamp();
@@ -144,9 +177,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame($expectedDays, $days);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayGroupsDeviceAndBrowserStatsByPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -177,9 +208,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame('firefox', $page9Browser);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayPopulatesTransitionSummaryFromEvents(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -209,9 +238,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $nextPages[0]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayExcludesBotEventsFromSummaryPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -235,9 +262,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, (int)$rows[0]['pageviews']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayPopulatesTrafficSummaryWithBotAndHumanHitsSeparately(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -264,9 +289,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $breakdown['bot']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function purgeEventsOlderThanRemovesOldRows(): void
     {
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
@@ -282,9 +305,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(0, $connection->count('*', 'tx_analytics_event', []));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function executeRunsWithoutError(): void
     {
         // AbstractTask::__construct() resolves TYPO3\CMS\Scheduler\Scheduler via
@@ -305,9 +326,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertTrue($task->execute());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function purgeVisitorSeenOlderThanRemovesOnlyStaleRows(): void
     {
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_visitor_seen');
@@ -330,9 +349,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $connection->count('*', 'tx_analytics_visitor_seen', ['stable_visitor_hash' => 'fresh-hash']));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayGroupsLanguageStatsByPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -360,9 +377,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(2, $breakdown[1]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayPopulatesBounceSummaryFromEvents(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -397,9 +412,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(50.0, $stats['rate']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayCountsFirstTimeVisitorsAsNew(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -418,9 +431,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(0, $breakdown['returning']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayCountsTheSameVisitorOnALaterDayAsReturning(): void
     {
         $today = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -447,9 +458,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $breakdown['returning']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDayVisitorTypeAggregationIsIdempotentForTheSameDay(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -469,9 +478,7 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(0, $breakdown['returning']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rebuildDaySkipsEventsWithEmptyStableVisitorHash(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();
@@ -507,5 +514,85 @@ class AggregationTaskTest extends FunctionalTestCase
         $breakdown = $summaryRepository->getVisitorTypeBreakdownForPage(8, 1);
         self::assertSame(1, $breakdown['new'], 'only the real stable_visitor_hash should be counted, not the empty-hash rows');
         self::assertSame(0, $breakdown['returning']);
+    }
+
+    #[Test]
+    public function rebuildDaySumsEngagedTimeBeyondThe32BitRange(): void
+    {
+        $day = intdiv(time(), 86400) * 86400;
+        $rows = [];
+        for ($i = 0; $i < 300; $i++) {
+            $rows[] = [$day + 100 + $i, 'main', 8, 0, '/a', 'hash-' . $i, 'direct', 'desktop', 14400000, 100];
+        }
+        $this->getConnectionPool()->getConnectionForTable('tx_analytics_event')->bulkInsert(
+            'tx_analytics_event',
+            $rows,
+            ['request_time', 'site_identifier', 'page_id', 'language_uid', 'url_path', 'visitor_hash', 'referrer_type', 'device_type', 'engaged_ms', 'max_scroll']
+        );
+
+        (new SummaryRepository())->rebuildDay($day, 'main');
+
+        $sum = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page')
+            ->select(['engaged_ms_sum'], 'tx_analytics_summary_page', ['day' => $day, 'site_identifier' => 'main', 'page_id' => 8])
+            ->fetchOne();
+        self::assertSame('4320000000', (string)$sum);
+    }
+
+    #[Test]
+    public function executePurgesEverySiteAndContinuesAfterAFailingDay(): void
+    {
+        GeneralUtility::setSingletonInstance(
+            Scheduler::class,
+            (new \ReflectionClass(Scheduler::class))->newInstanceWithoutConstructor()
+        );
+        foreach (['main', 'second'] as $index => $identifier) {
+            $configPath = Environment::getConfigPath() . '/sites/' . $identifier;
+            GeneralUtility::mkdir_deep($configPath);
+            file_put_contents($configPath . '/config.yaml', Yaml::dump([
+                'rootPageId' => $index + 1,
+                'base' => 'https://' . $identifier . '.example.com/',
+                'analytics' => ['enabled' => true],
+            ]));
+        }
+
+        $today = intdiv(time(), 86400) * 86400;
+        $failingDay = $today - 86400;
+        $old = $today - 60 * 86400;
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        foreach (['main', 'second'] as $site) {
+            foreach ([$old + 100, $failingDay + 100, $today + 100] as $time) {
+                $connection->insert('tx_analytics_event', [
+                    'request_time' => $time, 'site_identifier' => $site, 'page_id' => 8, 'language_uid' => 0,
+                    'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+                ]);
+            }
+        }
+
+        $repository = new class ($failingDay) extends SummaryRepository {
+            public function __construct(private readonly int $failingDay)
+            {
+                parent::__construct();
+            }
+
+            public function rebuildDay(int $day, string $siteIdentifier): void
+            {
+                if ($siteIdentifier === 'main' && $day === $this->failingDay) {
+                    throw new \RuntimeException('simulated aggregation failure');
+                }
+                parent::rebuildDay($day, $siteIdentifier);
+            }
+        };
+        GeneralUtility::addInstance(SummaryRepository::class, $repository);
+
+        self::assertFalse((new AggregationTask())->execute(), 'a failed day must be reported to the scheduler');
+
+        $remaining = $connection->executeQuery('SELECT COUNT(*) FROM tx_analytics_event WHERE request_time < ' . ($today - 30 * 86400))->fetchOne();
+        self::assertSame(0, (int)$remaining, 'old raw events of every site are purged despite the failure');
+
+        $summary = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_site');
+        self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'main', 'day' => $today]), 'later days of the failing site are still aggregated');
+        self::assertSame(0, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'main', 'day' => $failingDay]));
+        self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'second', 'day' => $failingDay]));
+        self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'second', 'day' => $today]));
     }
 }

@@ -16,19 +16,38 @@ every site:
 3. It deletes expired raw data and `tx_analytics_visitor_seen` entries (see
    [Privacy](Privacy.md#deletion)).
 
+If a day or a site fails (e.g. a database error), the task logs the error and continues with the
+next day and site. Expired raw data is deleted for every site in any case. The task then reports
+the failure to the scheduler.
+
+Engagement values reach `tx_analytics_event` through the beacon endpoint; the aggregation then
+reads them like all other columns:
+
+- `beacon_matched` = 1 as soon as a beacon was matched to the page view (with the engagement
+  module, the events module or both). This defines **measured visitors** (`measured_visitors`:
+  unique visitors with at least one matched beacon), the base of all event shares.
+- `engaged_ms` and `max_scroll` are only written if the engagement module is enabled; `NULL` = not
+  measured, `0` = measured as 0. Engaged views, active time, scroll depth and the measured bounce
+  rate are based on `engaged_ms IS NOT NULL`.
+
+The median of the active time is calculated in PHP per page and day. `engaged_ms_sum` is a
+`bigint`.
+
 ## Tables
 
 | Table | Contents |
 |---|---|
 | `tx_analytics_event` | Raw data, one row per page view (deleted after `retentionDays`) |
-| `tx_analytics_summary_site` | Page views and unique visitors per day and site |
-| `tx_analytics_summary_page` | Page views and unique visitors per day, page, language and RouteEnhancer context |
+| `tx_analytics_custom_event` | Raw data of custom events (optional engagement tracking), one row per event with a reference to the page view (deleted after `retentionDays`) |
+| `tx_analytics_summary_site` | Page views and unique visitors per day and site, plus measured visitors, engaged views and visitors with an event |
+| `tx_analytics_summary_page` | Page views and unique visitors per day, page, language and RouteEnhancer context, plus engagement: engaged views, active time (sum, median), scroll steps 25/50/75/100 and measured visitors |
+| `tx_analytics_summary_custom_event` | Custom events per day, page, category and name: hits and unique visitors |
 | `tx_analytics_summary_referrer` | Hits per referrer type and host |
 | `tx_analytics_summary_device` | Hits per device type (`desktop`, `mobile`, `tablet`) |
 | `tx_analytics_summary_browser` | Hits per browser category |
 | `tx_analytics_summary_language` | Hits per language |
 | `tx_analytics_summary_traffic` | Hits split into bots and humans |
-| `tx_analytics_summary_bounce` | Entries ("sessions") and bounces per entry page |
+| `tx_analytics_summary_bounce` | Entries ("sessions") and bounces per entry page, plus the measured subset and bounces that were nevertheless engaged ("read") |
 | `tx_analytics_summary_visitor_type` | New and returning visitors |
 | `tx_analytics_summary_transition` | Page transitions (from page → to page) |
 | `tx_analytics_visitor_seen` | First and last day seen per `stable_visitor_hash` (deleted when the visitor has not returned for `retentionDays` days) |

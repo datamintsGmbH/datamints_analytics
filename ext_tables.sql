@@ -14,10 +14,27 @@ CREATE TABLE tx_analytics_event (
 	content_namespace varchar(100) DEFAULT NULL,
 	content_identifier varchar(255) DEFAULT NULL,
 	is_bot tinyint(1) unsigned NOT NULL DEFAULT 0,
+	engaged_ms int(11) unsigned DEFAULT NULL,
+	max_scroll tinyint(3) unsigned DEFAULT NULL,
+	beacon_matched tinyint(1) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
 	KEY site_day (site_identifier, request_time),
-	KEY page_day (page_id, request_time)
+	KEY page_day (page_id, request_time),
+	KEY match_lookup (page_id, visitor_hash, request_time)
+);
+
+CREATE TABLE tx_analytics_custom_event (
+	uid int(11) NOT NULL auto_increment,
+	event_uid int(11) unsigned NOT NULL DEFAULT 0,
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	category varchar(40) NOT NULL DEFAULT '',
+	name varchar(40) NOT NULL DEFAULT '',
+	created int(11) unsigned NOT NULL DEFAULT 0,
+
+	PRIMARY KEY (uid),
+	KEY event (event_uid),
+	KEY site_created (site_identifier, created)
 );
 
 CREATE TABLE tx_analytics_summary_page (
@@ -30,6 +47,14 @@ CREATE TABLE tx_analytics_summary_page (
 	content_identifier varchar(255) DEFAULT NULL,
 	pageviews int(11) unsigned NOT NULL DEFAULT 0,
 	unique_visitors int(11) unsigned NOT NULL DEFAULT 0,
+	engaged_views int(11) unsigned NOT NULL DEFAULT 0,
+	engaged_ms_sum bigint(20) unsigned NOT NULL DEFAULT 0,
+	engaged_ms_median int(11) unsigned NOT NULL DEFAULT 0,
+	scroll_25 int(11) unsigned NOT NULL DEFAULT 0,
+	scroll_50 int(11) unsigned NOT NULL DEFAULT 0,
+	scroll_75 int(11) unsigned NOT NULL DEFAULT 0,
+	scroll_100 int(11) unsigned NOT NULL DEFAULT 0,
+	measured_visitors int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
 	KEY day_site_page (day, site_identifier, page_id)
@@ -91,9 +116,27 @@ CREATE TABLE tx_analytics_summary_bounce (
 	page_id int(11) unsigned NOT NULL DEFAULT 0,
 	sessions int(11) unsigned NOT NULL DEFAULT 0,
 	bounces int(11) unsigned NOT NULL DEFAULT 0,
+	sessions_measured int(11) unsigned NOT NULL DEFAULT 0,
+	bounces_measured int(11) unsigned NOT NULL DEFAULT 0,
+	bounces_engaged int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
 	KEY day_site_page (day, site_identifier, page_id)
+);
+
+CREATE TABLE tx_analytics_summary_custom_event (
+	uid int(11) NOT NULL auto_increment,
+	day int(11) unsigned NOT NULL DEFAULT 0,
+	site_identifier varchar(255) NOT NULL DEFAULT '',
+	page_id int(11) unsigned NOT NULL DEFAULT 0,
+	category varchar(40) NOT NULL DEFAULT '',
+	name varchar(40) NOT NULL DEFAULT '',
+	hits int(11) unsigned NOT NULL DEFAULT 0,
+	unique_visitors int(11) unsigned NOT NULL DEFAULT 0,
+
+	PRIMARY KEY (uid),
+	KEY day_site (day, site_identifier),
+	KEY site_page_day (site_identifier, page_id, day)
 );
 
 CREATE TABLE tx_analytics_summary_visitor_type (
@@ -114,6 +157,9 @@ CREATE TABLE tx_analytics_summary_site (
 	site_identifier varchar(255) NOT NULL DEFAULT '',
 	pageviews int(11) unsigned NOT NULL DEFAULT 0,
 	unique_visitors int(11) unsigned NOT NULL DEFAULT 0,
+	measured_visitors int(11) unsigned NOT NULL DEFAULT 0,
+	engaged_views int(11) unsigned NOT NULL DEFAULT 0,
+	event_visitors int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
 	KEY day_site (day, site_identifier)

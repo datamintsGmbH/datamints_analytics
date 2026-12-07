@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Configuration;
 
 use Datamints\Analytics\Configuration\AnalyticsSiteSettings;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class AnalyticsSiteSettingsTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function disabledByDefaultWhenNoAnalyticsSectionExists(): void
     {
         $subject = AnalyticsSiteSettings::fromSiteConfiguration([]);
@@ -21,9 +20,7 @@ class AnalyticsSiteSettingsTest extends TestCase
         self::assertSame([], $subject->excludePageIds);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function readsExplicitConfiguration(): void
     {
         $subject = AnalyticsSiteSettings::fromSiteConfiguration([
@@ -39,9 +36,7 @@ class AnalyticsSiteSettingsTest extends TestCase
         self::assertSame([42, 43], $subject->excludePageIds);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function fromSiteConfigurationReadsSearchConsoleProperty(): void
     {
         $settings = AnalyticsSiteSettings::fromSiteConfiguration([
@@ -50,9 +45,7 @@ class AnalyticsSiteSettingsTest extends TestCase
         self::assertSame('sc-domain:example.de', $settings->searchConsoleProperty);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function fromSiteConfigurationDefaultsSearchConsolePropertyToNull(): void
     {
         $settings = AnalyticsSiteSettings::fromSiteConfiguration(['analytics' => ['enabled' => true]]);

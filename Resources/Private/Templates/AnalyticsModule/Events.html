@@ -1,0 +1,171 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+<div class="analytics analytics-events">
+    <div class="analytics-head">
+        <div>
+            <h1>Events</h1>
+            <p class="analytics-head-meta">
+                Events der letzten {days} Tage
+                <f:if condition="{site}"> &middot; Site: <strong>{site}</strong></f:if>
+                &middot; nur Besucher mit Consent
+            </p>
+        </div>
+        <div class="analytics-head-controls">
+            <f:if condition="{siteOptions}">
+                <div class="dropdown">
+                    <button type="button" class="btn btn-default dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Site: {site}</button>
+                    <ul class="dropdown-menu">
+                        <f:for each="{siteOptions}" as="option">
+                            <li>
+                                <f:if condition="{option.active}">
+                                    <f:then><a class="dropdown-item active" href="{option.url}" aria-current="true">{option.identifier}</a></f:then>
+                                    <f:else><a class="dropdown-item" href="{option.url}">{option.identifier}</a></f:else>
+                                </f:if>
+                            </li>
+                        </f:for>
+                    </ul>
+                </div>
+            </f:if>
+            <div class="btn-group" role="group" aria-label="Zeitraum">
+                <f:for each="{daysOptions}" as="option">
+                    <f:if condition="{option.active}">
+                        <f:then><a href="{option.url}" class="btn btn-default active" aria-current="true">{option.days} Tage</a></f:then>
+                        <f:else><a href="{option.url}" class="btn btn-default">{option.days} Tage</a></f:else>
+                    </f:if>
+                </f:for>
+            </div>
+        </div>
+    </div>
+
+    <f:if condition="{hasData}">
+        <f:then>
+            <div class="analytics-kpis">
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{totalHits}</f:format.number></span>
+                        <span class="analytics-kpi-label">Events gesamt</span>
+                        <f:render partial="Trend" arguments="{trend: totalHitsTrend, previous: previousTotalHits, period: previousPeriodLabel}" />
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-body">
+                        <span class="analytics-kpi-value">{visitorShareLabel}</span>
+                        <span class="analytics-kpi-label" title="Besucher mit mindestens einem Event, bezogen auf die gemessenen Besucher (Summe der Tageswerte)">Anteil Besucher mit Event</span>
+                        <f:render partial="Trend" arguments="{trend: visitorShareTrend, previous: previousVisitorShareLabel, period: previousPeriodLabel}" />
+                    </div>
+                </div>
+                <f:for each="{topCategories}" as="category">
+                    <div class="card">
+                        <div class="card-body">
+                            <span class="analytics-kpi-value"><f:format.number decimals="0" thousandsSeparator=".">{category.hits}</f:format.number></span>
+                            <span class="analytics-kpi-label">Kategorie {category.name}</span>
+                            <f:render partial="Trend" arguments="{trend: category.trend, previous: category.previousHits, period: previousPeriodLabel}" />
+                        </div>
+                    </div>
+                </f:for>
+            </div>
+
+            <section class="analytics-section">
+                <div class="card analytics-panel">
+                    <div class="card-header">
+                        <div class="card-header-body"><h2 class="card-title">Events pro Tag nach Kategorie</h2></div>
+                    </div>
+                    <div class="card-body">
+                        <div class="analytics-chart">
+                            <canvas
+                                data-analytics-chart='1'
+                                data-chart-type='stacked-bar'
+                                data-chart-label='Events'
+                                data-chart-dict='{chartJson}'
+                                role="img"
+                                aria-label="Gestapeltes Balkendiagramm: Events pro Tag nach Kategorie"
+                            ></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="analytics-section">
+                <h2>Kategorien und Events</h2>
+                <p class="analytics-lead">Kategorie aufklappen, um die einzelnen Events zu sehen. Ein Klick auf ein Event zeigt die Seiten, auf denen es auftrat.</p>
+                <div class="analytics-events-categories">
+                    <f:for each="{categories}" as="category">
+                        <details class="analytics-events-category"<f:if condition="{category.open}"> open="open"</f:if>>
+                            <summary>
+                                <span class="analytics-events-category-name">{category.name}</span>
+                                <span class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{category.hits}</f:format.number></span>
+                                <f:render partial="TrendCompact" arguments="{trend: category.trend, previous: category.previousHits, period: previousPeriodLabel}" />
+                            </summary>
+                            <div class="table-fit">
+                                <table class="table table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th>Event</th>
+                                            <th class="analytics-number">Anzahl</th>
+                                            <th class="analytics-number">Besucher</th>
+                                            <th class="analytics-number">Trend</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <f:for each="{category.events}" as="event">
+                                            <tr<f:if condition="{event.selected}"> class="analytics-event-selected"</f:if>>
+                                                <td><a href="{event.url}">{event.name}</a></td>
+                                                <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{event.hits}</f:format.number></td>
+                                                <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{event.unique_visitors}</f:format.number></td>
+                                                <td class="analytics-number"><f:render partial="TrendCompact" arguments="{trend: event.trend, previous: event.previousHits, period: previousPeriodLabel}" /></td>
+                                            </tr>
+                                        </f:for>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
+                    </f:for>
+                </div>
+            </section>
+
+            <f:if condition="{pageRanking}">
+                <section class="analytics-section analytics-event-pages">
+                    <h2>Seiten mit diesem Event: {pageRanking.category} / {pageRanking.name}</h2>
+                    <f:if condition="{pageRanking.pages}">
+                        <f:then>
+                            <div class="table-fit">
+                                <table class="table table-striped">
+                                    <thead>
+                                        <tr>
+                                            <th>Seite</th>
+                                            <th class="analytics-number">Anzahl</th>
+                                            <th class="analytics-number">Anteil der Besucher der Seite</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <f:for each="{pageRanking.pages}" as="page">
+                                            <tr>
+                                                <td><a href="{page.url}">{page.title}</a></td>
+                                                <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{page.hits}</f:format.number></td>
+                                                <td class="analytics-number">{page.shareLabel}</td>
+                                            </tr>
+                                        </f:for>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </f:then>
+                        <f:else>
+                            <p class="analytics-empty">Keine Seiten mit diesem Event im Zeitraum.</p>
+                        </f:else>
+                    </f:if>
+                </section>
+            </f:if>
+        </f:then>
+        <f:else>
+            <section class="analytics-section">
+                <p class="analytics-empty">Noch keine Events erfasst.</p>
+                <p class="analytics-lead">Events entstehen aus Attributen im Markup der Website, zum Beispiel:</p>
+<pre class="analytics-snippet"><code>&lt;a href="/kontakt" data-analytics-event="hero-click" data-analytics-category="cta"&gt;Kontakt&lt;/a&gt;</code></pre>
+            </section>
+        </f:else>
+    </f:if>
+</div>
+</f:section>
+</html>

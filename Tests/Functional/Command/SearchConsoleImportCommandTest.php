@@ -7,6 +7,7 @@ namespace Datamints\Analytics\Tests\Functional\Command;
 use Datamints\Analytics\Command\SearchConsoleImportCommand;
 use Datamints\Analytics\Domain\Repository\SearchConsoleRepository;
 use Datamints\Analytics\SearchConsole\SearchConsoleImportService;
+use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Yaml\Yaml;
@@ -16,7 +17,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SearchConsoleImportCommandTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -68,9 +74,7 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
         return $diff->d > 0 ? $wholeMonths + 1 : $wholeMonths;
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function backfillImportsMonthByMonthAndPersistsProgressAfterEachMonth(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty();
@@ -90,9 +94,7 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
         self::assertGreaterThan(0, $repository->getBackfillCompletedUntil(self::SITE_IDENTIFIER));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function backfillResumesFromThePersistedProgressOnASecondRun(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty();
@@ -113,9 +115,7 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
         self::assertSame(0, $tester->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function withoutBackfillFlagImportsOnlyTheLastSevenDays(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty();
@@ -132,9 +132,7 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
         self::assertSame(0, $repository->getBackfillCompletedUntil(self::SITE_IDENTIFIER));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function siteOptionLimitsTheRunToOneSite(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty();
@@ -167,9 +165,7 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
         ]));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function skipsSitesWithoutAConfiguredSearchConsoleProperty(): void
     {
         $this->writeSiteConfigurationWithoutSearchConsoleProperty();
@@ -188,9 +184,8 @@ class SearchConsoleImportCommandTest extends FunctionalTestCase
      * Mirrors SearchConsoleSyncTaskTest::executeReturnsTrueAndDoesNotPropagateWhenImportRangeThrows(),
      * but across two sites: one site's importRange() throwing must not
      * prevent the other site from being processed in the same invocation.
-     *
-     * @test
      */
+    #[Test]
     public function oneSiteFailingDoesNotPreventOtherSitesFromBeingProcessed(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty('sc-domain:example.de');

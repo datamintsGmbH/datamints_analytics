@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\ReferrerClassifier;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class ReferrerClassifierTest extends TestCase
@@ -17,17 +18,13 @@ class ReferrerClassifierTest extends TestCase
         $this->subject = new ReferrerClassifier();
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function nullReferrerIsDirect(): void
     {
         self::assertSame(['type' => 'direct', 'host' => null], $this->subject->classify(null, 'www.example.com'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function sameHostIsInternal(): void
     {
         self::assertSame(
@@ -36,9 +33,7 @@ class ReferrerClassifierTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function googleIsSearch(): void
     {
         self::assertSame(
@@ -47,9 +42,7 @@ class ReferrerClassifierTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function linkedinIsSocial(): void
     {
         self::assertSame(
@@ -58,9 +51,7 @@ class ReferrerClassifierTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function unknownHostIsExternal(): void
     {
         self::assertSame(

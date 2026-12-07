@@ -9,9 +9,12 @@ use Datamints\Analytics\Domain\Repository\SearchConsoleRepository;
 use Datamints\Analytics\SearchConsole\SearchConsoleClientInterface;
 use Datamints\Analytics\SearchConsole\SearchConsoleImportService;
 use Datamints\Analytics\SearchConsole\SearchConsoleUrlResolver;
+use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
+use TYPO3\CMS\Core\Configuration\Features;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Routing\RequestContextFactory;
 use TYPO3\CMS\Core\Routing\SiteMatcher;
 use TYPO3\CMS\Core\Site\Entity\SiteInterface;
 use TYPO3\CMS\Core\Site\SiteFinder;
@@ -20,7 +23,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SearchConsoleImportServiceTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -77,19 +85,21 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     private function buildResolver(): SearchConsoleUrlResolver
     {
         return new SearchConsoleUrlResolver(
-            new SiteMatcher(GeneralUtility::makeInstance(SiteFinder::class)),
+            new SiteMatcher(
+                GeneralUtility::makeInstance(Features::class),
+                GeneralUtility::makeInstance(SiteFinder::class),
+                GeneralUtility::makeInstance(RequestContextFactory::class)
+            ),
             $this->get(ContentContextResolverRegistry::class)
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function importRangeWritesSiteDeviceAndQueryRowsFromFourApiCalls(): void
     {
         $site = $this->getSite();
 
-        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client = $this->createStub(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnMap([
             // Two rows for the SAME date+device bucket, with deliberately
             // different impression counts, so that an impressions-weighted
@@ -148,8 +158,6 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     }
 
     /**
-     * @test
-     *
      * Note: this does NOT use $mock->expects(self::exactly(2))->method('query')->with(...)
      * as one might first reach for. PHPUnit's InvokedCount::matches() always returns true
      * regardless of invocation count (confirmed by reading
@@ -162,13 +170,14 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
      * verifies the same thing (pagination behaviour for ['date','page','query']) without
      * tripping over that mock-matcher quirk.
      */
+    #[Test]
     public function importRangePaginatesWhenAFullPageOfRowsIsReturned(): void
     {
         $site = $this->getSite();
 
         $fullPage = array_fill(0, 25000, ['keys' => ['2026-11-01', 'https://www.hut-weilheim.de/ueber-uns', 'q'], 'clicks' => 1.0, 'impressions' => 1.0, 'position' => 1.0]);
         $calls = [];
-        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client = $this->createStub(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnCallback(
             function (string $siteUrl, string $start, string $end, array $dimensions, int $rowLimit, int $startRow) use ($fullPage, &$calls) {
                 $calls[] = [$dimensions, $startRow];
@@ -213,20 +222,19 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     }
 
     /**
-     * @test
-     *
      * Final-whole-branch-review finding 1: a page that still appears in
      * the ['date','page'] totals call but drops out of the
      * ['date','page','query'] call entirely (Google's privacy filter can
      * omit rare queries) must have its stale per-page query rows from a
      * PREVIOUS import of that same day cleared - not left behind forever.
      */
+    #[Test]
     public function importRangeClearsStalePageQueryRowsWhenAPageDropsOutOfThePageQueryCall(): void
     {
         $site = $this->getSite();
         $date = '2026-11-02';
 
-        $firstClient = $this->createMock(SearchConsoleClientInterface::class);
+        $firstClient = $this->createStub(SearchConsoleClientInterface::class);
         $firstClient->method('query')->willReturnMap([
             [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
             [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
@@ -245,7 +253,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
 
         // Second import of the SAME day: the page still has totals, but
         // the page-query call now returns nothing for it at all.
-        $secondClient = $this->createMock(SearchConsoleClientInterface::class);
+        $secondClient = $this->createStub(SearchConsoleClientInterface::class);
         $secondClient->method('query')->willReturnMap([
             [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
             [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,
@@ -269,13 +277,12 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
     }
 
     /**
-     * @test
-     *
      * Final-whole-branch-review finding 3: a URL cached with page_id = 0
      * (no page found at the time) must not stay stuck there forever - if
      * a matching page now exists, the next import must pick it up instead
      * of trusting the stale cached 0.
      */
+    #[Test]
     public function importRangeRetriesACachedZeroPageIdMappingAndPicksUpANewlyCreatedPage(): void
     {
         $site = $this->getSite();
@@ -297,7 +304,7 @@ class SearchConsoleImportServiceTest extends FunctionalTestCase
             'slug' => '/neu',
         ]);
 
-        $client = $this->createMock(SearchConsoleClientInterface::class);
+        $client = $this->createStub(SearchConsoleClientInterface::class);
         $client->method('query')->willReturnMap([
             [self::SITE_URL, $date, $date, ['date', 'device'], 25000, 0, []],
             [self::SITE_URL, $date, $date, ['date', 'page'], 25000, 0,

@@ -37,7 +37,7 @@ class AccessibleSiteResolver
     /**
      * @return \TYPO3\CMS\Core\Site\Entity\Site[]
      */
-    private function getAccessibleSites(): array
+    public function getAccessibleSites(): array
     {
         $beUser = $GLOBALS['BE_USER'] ?? null;
         $sites = $this->siteFinder->getAllSites();

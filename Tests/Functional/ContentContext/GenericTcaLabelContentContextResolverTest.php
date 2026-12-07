@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\ContentContext;
 
 use Datamints\Analytics\ContentContext\GenericTcaLabelContentContextResolver;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Site\Entity\Site;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -16,7 +17,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  */
 class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/news',
         'typo3conf/ext/datamints_analytics',
     ];
@@ -40,15 +46,13 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
             ],
         ]);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
 
         return new GenericTcaLabelContentContextResolver($siteFinder);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolvesRealTitleFromTcaLabelFieldWithoutAnyExtensionSpecificCode(): void
     {
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/tx_news_domain_model_news.csv');
@@ -59,9 +63,7 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
         self::assertSame('Beispiel-Veranstaltung 2026', $subject->resolveLabel('tx_someextension_detail', 'item:42'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveLabelReturnsNullForUnknownUid(): void
     {
         $subject = $this->buildSubjectWithFakeRouteEnhancer();
@@ -79,9 +81,8 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
      * final argument name) meant the resolver never found the table for ANY
      * real route enhancer, always falling back to the raw
      * "namespace / identifier" display in the Backend module.
-     *
-     * @test
      */
+    #[Test]
     public function resolvesRealTitleWhenAspectKeyDiffersFromFinalArgumentNameViaRouteArgumentsRemap(): void
     {
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/tx_news_domain_model_news.csv');
@@ -112,7 +113,7 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
             ],
         ]);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
 
         $subject = new GenericTcaLabelContentContextResolver($siteFinder);
@@ -130,9 +131,8 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
      * resolver give up and fall back to the raw "namespace / identifier"
      * display for this exact real route, even after the tableName-lookup and
      * argument-remap fixes.
-     *
-     * @test
      */
+    #[Test]
     public function fallsBackToPlainTitleColumnWhenTableHasNoTca(): void
     {
         $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_test_no_tca');
@@ -169,7 +169,7 @@ class GenericTcaLabelContentContextResolverTest extends FunctionalTestCase
             ],
         ]);
 
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
 
         $subject = new GenericTcaLabelContentContextResolver($siteFinder);

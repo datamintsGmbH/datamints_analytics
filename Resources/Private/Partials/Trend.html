@@ -1,0 +1,20 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+    <f:if condition="{trend}">
+        <f:then>
+            <span class="analytics-kpi-trend analytics-kpi-trend-{trend.sentiment}" title="Vorperiode {period}: {previous}">
+                <f:switch expression="{trend.direction}">
+                    <f:case value="up"><span aria-hidden="true">&#8599;</span></f:case>
+                    <f:case value="down"><span aria-hidden="true">&#8600;</span></f:case>
+                    <f:defaultCase><span aria-hidden="true">&#8594;</span></f:defaultCase>
+                </f:switch>
+                <strong>{trend.label}</strong>
+                <span class="analytics-kpi-trend-context">vs. Vorperiode</span>
+            </span>
+        </f:then>
+        <f:else>
+            <span class="analytics-kpi-trend analytics-kpi-trend-neutral" title="Vorperiode {period}: keine Daten">
+                <span class="analytics-kpi-trend-context">Kein Vergleich möglich</span>
+            </span>
+        </f:else>
+    </f:if>
+</html>

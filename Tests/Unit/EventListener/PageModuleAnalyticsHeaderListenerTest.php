@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\EventListener;
 
 use Datamints\Analytics\Domain\Repository\PageRepository;
-use Datamints\Analytics\EventListener\PageModuleAnalyticsHeaderListener;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use Datamints\Analytics\EventListener\PageModuleAnalyticsHeaderListener;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\View\BackendViewFactory;
@@ -23,25 +24,26 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         array $accessibleSiteIdentifiers,
         int $doktype
     ): PageModuleAnalyticsHeaderListener {
-        $siteFinder = $this->createMock(SiteFinder::class);
+        $siteFinder = $this->createStub(SiteFinder::class);
         if ($site === null) {
             $siteFinder->method('getSiteByPageId')->willThrowException(new \RuntimeException('no site'));
         } else {
             $siteFinder->method('getSiteByPageId')->willReturn($site);
         }
 
-        $accessibleSiteResolver = $this->createMock(AccessibleSiteResolver::class);
+        $accessibleSiteResolver = $this->createStub(AccessibleSiteResolver::class);
         $accessibleSiteResolver->method('getAccessibleSiteIdentifiers')->willReturn($accessibleSiteIdentifiers);
 
-        $pageRepository = $this->createMock(PageRepository::class);
+        $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getDoktype')->willReturn($doktype);
 
-        $summaryRepository = $this->createMock(SummaryRepository::class);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
         $summaryRepository->method('getDailyPageviewsSeriesForPage')->willReturn(['2026-09-20' => 3]);
 
-        $pageRenderer = $this->createMock(PageRenderer::class);
-        $uriBuilder = $this->createMock(UriBuilder::class);
-        $backendViewFactory = $this->createMock(BackendViewFactory::class);
+        $pageRenderer = $this->createStub(PageRenderer::class);
+        $uriBuilder = $this->createStub(UriBuilder::class);
+        // BackendViewFactory is final and cannot be doubled; render() returns early in all these cases, so it is never used.
+        $backendViewFactory = (new \ReflectionClass(BackendViewFactory::class))->newInstanceWithoutConstructor();
 
         return new PageModuleAnalyticsHeaderListener(
             $siteFinder,
@@ -54,9 +56,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         );
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenNoPageIsSelected(): void
     {
         $subject = $this->buildSubject(null, [], 0);
@@ -64,9 +64,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(0, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenPageHasNoSite(): void
     {
         $subject = $this->buildSubject(null, [], 0);
@@ -74,9 +72,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenAnalyticsIsDisabledForTheSite(): void
     {
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => false]]);
@@ -85,9 +81,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingWhenSiteIsNotAccessibleToTheBackendUser(): void
     {
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => true]]);
@@ -96,9 +90,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         self::assertSame('', $subject->render(8, new ServerRequest()));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function rendersNothingForExcludedDoktype(): void
     {
         $site = new Site('main', 1, ['base' => '/', 'analytics' => ['enabled' => true]]);

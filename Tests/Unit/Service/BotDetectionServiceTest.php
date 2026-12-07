@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Service\BotDetectionService;
+use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class BotDetectionServiceTest extends TestCase
@@ -17,33 +18,25 @@ class BotDetectionServiceTest extends TestCase
         $this->subject = new BotDetectionService(__DIR__ . '/../Fixtures/crawler-user-agents-test.json');
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function detectsKnownBotUserAgent(): void
     {
         self::assertTrue($this->subject->isBot('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function doesNotFlagRegularBrowser(): void
     {
         self::assertFalse($this->subject->isBot('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function treatsEmptyUserAgentAsBot(): void
     {
         self::assertTrue($this->subject->isBot(''));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function shippedPatternFileDetectsGooglebot(): void
     {
         $subject = new BotDetectionService(__DIR__ . '/../../../Resources/Private/Data/crawler-user-agents.json');

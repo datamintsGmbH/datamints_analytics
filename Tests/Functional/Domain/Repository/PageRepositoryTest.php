@@ -5,19 +5,23 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Domain\Repository;
 
 use Datamints\Analytics\Domain\Repository\PageRepository;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class PageRepositoryTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDoktypeReturnsDoktypeOfExistingPage(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -33,9 +37,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame(1, $subject->getDoktype(1));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getDoktypeReturnsZeroForUnknownPage(): void
     {
         $subject = new PageRepository();
@@ -43,9 +45,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame(0, $subject->getDoktype(999999));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTitleAndSlugReturnsRealValues(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -62,9 +62,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame(['title' => 'Startseite', 'slug' => '/'], $subject->getTitleAndSlug(8));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTitleAndSlugFallsBackForUnknownPage(): void
     {
         $subject = new PageRepository();
@@ -72,9 +70,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame(['title' => 'Gelöschte Seite (ID 999999)', 'slug' => ''], $subject->getTitleAndSlug(999999));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getTitleAndSlugReturnsSessionEndLabelForPageIdZero(): void
     {
         $subject = new PageRepository();
@@ -82,9 +78,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame(['title' => 'Sitzung endet hier', 'slug' => ''], $subject->getTitleAndSlug(0));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getChildPageIdsReturnsOnlyDirectVisibleContentChildren(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -101,9 +95,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame([2, 3], $subject->getChildPageIds(1));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getChildPageIdsReturnsEmptyArrayForPageWithoutChildren(): void
     {
         $subject = new PageRepository();
@@ -111,9 +103,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame([], $subject->getChildPageIds(999999));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getAllContentPageIdsDescendsThroughFoldersButExcludesThemFromResult(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -142,9 +132,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame([1, 2, 4, 5], $result);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getAllContentPageIdsReturnsEmptyArrayWhenRootPageDoesNotExist(): void
     {
         $subject = new PageRepository();
@@ -152,9 +140,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame([], $subject->getAllContentPageIds(999999));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getChildPageIdsExcludesGivenDoktypes(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -170,9 +156,7 @@ class PageRepositoryTest extends FunctionalTestCase
         self::assertSame([2, 3, 4], $subject->getChildPageIds(1, []));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function getAllContentPageIdsExcludesShortcutsButDescendsThroughThem(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');

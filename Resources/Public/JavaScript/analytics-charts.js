@@ -285,16 +285,112 @@ function buildDoughnutConfig(canvas, dict, t) {
   };
 }
 
+/**
+ * Stacked bars per day. The data is {labels: [Y-m-d], series: [{name, data, neutral}]};
+ * a series' colour is its position in the palette (the server orders the categories
+ * by size), a folded "Sonstige" series is neutral.
+ */
+function buildStackedBarConfig(canvas, chartData, t) {
+  const labels = chartData.labels || [];
+  const dates = labels.map(parseIsoDate);
+  const isLongSeries = labels.length > 45;
+  let slot = 0;
+
+  return {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: (chartData.series || []).map((series) => ({
+        label: series.name,
+        data: series.data,
+        backgroundColor: series.neutral ? t.neutral : t.palette[slot++ % t.palette.length],
+        borderWidth: 0,
+        borderRadius: 0,
+        maxBarThickness: 28,
+      })),
+    },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: t.text,
+            usePointStyle: true,
+            pointStyle: 'rect',
+            boxWidth: 8,
+            boxHeight: 8,
+            padding: 12,
+          },
+        },
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              const date = dates[items[0].dataIndex];
+              return date ? longDateFormat.format(date) : items[0].label;
+            },
+            label: (item) => ` ${item.dataset.label}: ${numberFormat.format(item.parsed.y)}`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          grid: { display: false },
+          border: { color: t.grid },
+          ticks: {
+            color: t.textVariant,
+            maxRotation: 0,
+            autoSkip: !isLongSeries,
+            maxTicksLimit: isLongSeries ? undefined : 10,
+            callback: (value, index) => {
+              const date = dates[index];
+              if (!date) {
+                return labels[index];
+              }
+              if (isLongSeries) {
+                return date.getDate() === 1 ? monthFormat.format(date) : null;
+              }
+              return shortDateFormat.format(date);
+            },
+          },
+        },
+        y: {
+          stacked: true,
+          beginAtZero: true,
+          grid: { color: t.grid },
+          border: { display: false },
+          ticks: {
+            color: t.textVariant,
+            maxTicksLimit: 6,
+            precision: 0,
+            callback: (value) => numberFormat.format(value),
+          },
+        },
+      },
+    },
+  };
+}
+
 function buildConfig(canvas) {
   const dict = JSON.parse(canvas.dataset.chartDict || '{}');
   const t = theme(canvas);
-  return canvas.dataset.chartType === 'doughnut'
-    ? buildDoughnutConfig(canvas, dict, t)
-    : buildLineConfig(canvas, dict, t);
+  switch (canvas.dataset.chartType) {
+    case 'doughnut':
+      return buildDoughnutConfig(canvas, dict, t);
+    case 'stacked-bar':
+      return buildStackedBarConfig(canvas, dict, t);
+    default:
+      return buildLineConfig(canvas, dict, t);
+  }
 }
 
 function hasData(canvas) {
   const dict = JSON.parse(canvas.dataset.chartDict || '{}');
+  if (canvas.dataset.chartType === 'stacked-bar') {
+    return (dict.series || []).some((series) => series.data.some((value) => value > 0));
+  }
   return Object.values(dict).some((value) => value > 0);
 }
 

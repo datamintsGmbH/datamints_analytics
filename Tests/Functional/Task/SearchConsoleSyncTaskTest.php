@@ -6,6 +6,7 @@ namespace Datamints\Analytics\Tests\Functional\Task;
 
 use Datamints\Analytics\SearchConsole\SearchConsoleImportService;
 use Datamints\Analytics\Task\SearchConsoleSyncTask;
+use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Yaml\Yaml;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -14,7 +15,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class SearchConsoleSyncTaskTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -72,9 +78,7 @@ class SearchConsoleSyncTaskTest extends FunctionalTestCase
         file_put_contents($configPath . '/config.yaml', Yaml::dump($configuration));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function executeSkipsTheSiteWhenNoSearchConsolePropertyIsConfigured(): void
     {
         // 'hut' site config.yaml has analytics.enabled=true but no searchConsole.property yet.
@@ -87,9 +91,7 @@ class SearchConsoleSyncTaskTest extends FunctionalTestCase
         self::assertTrue((new SearchConsoleSyncTask())->execute());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function executeImportsTheTrailingWindowWhenAPropertyIsConfigured(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty('sc-domain:example.de');
@@ -102,9 +104,7 @@ class SearchConsoleSyncTaskTest extends FunctionalTestCase
         self::assertTrue((new SearchConsoleSyncTask())->execute());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function executeReturnsTrueAndDoesNotPropagateWhenImportRangeThrows(): void
     {
         $this->writeSiteConfigurationWithSearchConsoleProperty('sc-domain:example.de');

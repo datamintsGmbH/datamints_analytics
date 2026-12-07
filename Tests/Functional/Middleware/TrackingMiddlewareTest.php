@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Middleware;
 
 use Datamints\Analytics\Middleware\TrackingMiddleware;
+use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
@@ -18,7 +19,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class TrackingMiddlewareTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/datamints_analytics',
     ];
 
@@ -50,9 +56,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         };
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function tracksPageviewWhenEnabled(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
@@ -65,9 +69,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(1, $count);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function doesNotTrackWhenDisabledForSite(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
@@ -78,9 +80,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(0, $connection->count('*', 'tx_analytics_event', []));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function tracksKnownBotsWithIsBotFlagSet(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
@@ -95,9 +95,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(1, (int)$connection->select(['is_bot'], 'tx_analytics_event')->fetchOne());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function tracksRegularVisitorsWithIsBotFlagUnset(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
@@ -108,9 +106,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(0, (int)$connection->select(['is_bot'], 'tx_analytics_event')->fetchOne());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function doesNotTrackShortcutPages(): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -128,9 +124,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(0, $connection->count('*', 'tx_analytics_event', []));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function alwaysCallsTheHandlerEvenIfTrackingIsSkipped(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
@@ -140,9 +134,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function doesNotTrackWhenBackendUserIsLoggedIn(): void
     {
         $backendUser = new \TYPO3\CMS\Core\Authentication\BackendUserAuthentication();
@@ -160,9 +152,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(0, $connection->count('*', 'tx_analytics_event', []));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function trackingFailureNeverBreaksTheResponse(): void
     {
         $throwingEventRepository = new class extends \Datamints\Analytics\Domain\Repository\EventRepository {
@@ -190,9 +180,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function tracksBrowserFromUserAgent(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
@@ -208,9 +196,7 @@ class TrackingMiddlewareTest extends FunctionalTestCase
         self::assertSame('firefox', $row['browser']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function tracksAStableVisitorHashThatDoesNotChangeBetweenRequests(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);

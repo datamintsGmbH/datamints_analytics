@@ -5,18 +5,22 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\ContentContext;
 
 use Datamints\Analytics\ContentContext\NewsContentContextResolver;
+use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 class NewsContentContextResolverTest extends FunctionalTestCase
 {
-    protected $testExtensionsToLoad = [
+    protected array $coreExtensionsToLoad = [
+        'dashboard',
+        'scheduler',
+    ];
+
+    protected array $testExtensionsToLoad = [
         'typo3conf/ext/news',
         'typo3conf/ext/datamints_analytics',
     ];
 
-    /**
-     * @test
-     */
+    #[Test]
     public function supportsOnlyNewsPluginNamespace(): void
     {
         $subject = new NewsContentContextResolver();
@@ -25,9 +29,7 @@ class NewsContentContextResolverTest extends FunctionalTestCase
         self::assertFalse($subject->supports('tx_somethingelse_pi1'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveLabelReturnsNewsTitle(): void
     {
         $this->importCSVDataSet(__DIR__ . '/../Fixtures/tx_news_domain_model_news.csv');
@@ -37,9 +39,7 @@ class NewsContentContextResolverTest extends FunctionalTestCase
         self::assertSame('News: Beispiel-Veranstaltung 2026', $subject->resolveLabel('tx_news_pi1', 'news:42'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function resolveLabelReturnsNullForUnknownNews(): void
     {
         $subject = new NewsContentContextResolver();
