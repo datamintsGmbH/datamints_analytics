@@ -64,6 +64,10 @@ all data stays in your own TYPO3 database.
 |---|---|
 | ![Dashboard with analytics widgets](Documentation/Images/dashboard-widgets.png) | ![Yearly report with top pages, winners and peaks](Documentation/Images/module-yearly-report.png) |
 
+| Engagement (optional script) | Events (optional script) |
+|---|---|
+| ![Active time, median, measured bounce rate, scroll depth and events per page](Documentation/Images/module-engagement.png) | ![Custom events per day by category, categories and events with trend](Documentation/Images/module-events.png) |
+
 All screenshots show generated test data.
 
 ## Quick start

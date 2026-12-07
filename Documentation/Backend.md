@@ -40,6 +40,8 @@ Select a page to see its statistics for 7, 30, 90 or 365 days:
 
 ![Visitor breakdowns](Images/module-visitors.png)
 
+![Engagement section of a page (optional script)](Images/module-engagement.png)
+
 Pages whose type is listed in `excludeDoktypes` (default: folder, spacer, shortcut, mount point)
 do not appear in the rankings and in the low-traffic list, because they are never counted.
 
@@ -50,6 +52,8 @@ for 7, 30, 90 or 365 days: total events, share of visitors with an event, a stac
 category and a list of categories that expands to the individual events. A click on an event shows
 the pages on which it occurred. The view only appears in the menu if engagement tracking is enabled
 for at least one of your sites or custom events have already been collected.
+
+![Events view with categories and daily chart](Images/module-events.png)
 
 ### Yearly report
 
