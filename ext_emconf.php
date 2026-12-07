@@ -2,7 +2,7 @@
 
 $EM_CONF[$_EXTKEY] = [
     'title' => 'Cookieless Request Analytics',
-    'description' => 'Cookielose Erfassung und Auswertung von Frontend-Seitenaufrufen inkl. RouteEnhancer-Interpretation, Backend-Modul und Dashboard-Widgets.',
+    'description' => 'Cookielose Erfassung und Auswertung von Frontend-Seitenaufrufen inkl. RouteEnhancer-Interpretation, Backend-Modul und Dashboard-Widgets. Optional: Verweildauer, Scrolltiefe und eigene Events per Script nach Consent.',
     'category' => 'misc',
     'author' => 'Klaus-Peter Seher',
     'author_email' => 'k.seher@datamints.com',
