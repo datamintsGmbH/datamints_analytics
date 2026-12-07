@@ -10,12 +10,31 @@ a day and shown right in the TYPO3 backend: in the **Content > Analytics** modul
 the page module and as dashboard widgets. No consent banner is needed for the tracking, and
 all data stays in your own TYPO3 database.
 
+> **Most of the tracking works without any JavaScript.** Page views, visitors, bounces,
+> referrers, devices and all reports come from the server and need neither a script nor
+> consent. A small cookieless script is available as an **optional add-on** for active time,
+> scroll depth and custom events. It is off by default and only measures after consent.
+
+| | Server-side (default, no JavaScript, no consent) | Optional engagement script (after consent) |
+|---|---|---|
+| Page views, unique visitors | ✓ | – |
+| Bounce rate, entry and next pages | ✓ | adds "read" bounces (≥ 30 s active or ≥ 75 % scrolled) |
+| Referrers, devices, browsers, languages, bots | ✓ | – |
+| New vs. returning visitors | ✓ | – |
+| Record titles for detail pages (news, products …) | ✓ | – |
+| Google Search Console data | ✓ (import) | – |
+| Active time on page (median, share of "read" views) | – | ✓ |
+| Scroll depth (25 / 50 / 75 / 100 %) | – | ✓ |
+| Custom events with categories (buttons, downloads …) | – | ✓ |
+| Coverage | every request that reaches TYPO3 | only visitors who gave consent |
+
 ![Analytics module with KPIs, trend and page views chart](Documentation/Images/module-overview.png)
 
 ## Features
 
 - **Server-side tracking** via a PSR-15 middleware: no cookies, no client script. Editors who are
-  logged in to the backend are not counted.
+  logged in to the backend are not counted. This part works on its own; the engagement script
+  below is a separate, optional layer on top.
 - **Privacy by design**: visitors are recognised only through a hash of IP and user agent that is
   re-salted every day. IP addresses are never stored, raw data is deleted after a configurable
   period ([Privacy](Documentation/Privacy.md)).
@@ -64,6 +83,20 @@ analytics:
 Finally create the scheduler task **"Analytics: Aggregation"** (e.g. daily at night). The module
 and the widgets only read aggregated data, so they stay empty until the task has run.
 
+That is all you need for the server-side statistics. **Optionally**, switch on the engagement
+script per site in `config/sites/<site>/settings.yaml` and pick how your consent tool blocks it
+(Cookiebot, Usercentrics, custom attributes or a manual JavaScript call):
+
+```yaml
+analytics:
+  engagement:
+    enabled: true
+    consentMode: cookiebot
+```
+
+See [Installation, step 6](Documentation/Installation.md#6-optional-enable-engagement-and-events)
+for adding the site set and the consent modes.
+
 Details, including the installation from the TER: [Installation](Documentation/Installation.md).
 
 ## Documentation
@@ -72,7 +105,7 @@ Details, including the installation from the TER: [Installation](Documentation/I
 |---|---|
 | [Installation](Documentation/Installation.md) | Requirements, Composer and TER installation, scheduler tasks |
 | [Configuration](Documentation/Configuration.md) | Site configuration, extension configuration, excluded pages, engagement and consent modes |
-| [Backend](Documentation/Backend.md) | Analytics module, yearly report, page module, dashboard widgets |
+| [Backend](Documentation/Backend.md) | Analytics module incl. engagement section and events view, yearly report, page module, dashboard widgets |
 | [Google Search Console](Documentation/SearchConsole.md) | Step-by-step connection via service account, backfill, troubleshooting |
 | [Privacy](Documentation/Privacy.md) | What is stored and what is not, visitor hashes, engagement tracking and consent, data deletion |
 | [Aggregation & data model](Documentation/DataModel.md) | How raw hits become statistics, database tables |
@@ -96,6 +129,9 @@ The backend module and the widgets are currently available in **German** only.
 
 - Time on page and scroll depth need the optional engagement script and are only available for
   visitors who gave consent; without it the extension stays purely server-side.
+- Engagement figures (active time, scroll depth, "read" bounces, event shares) therefore refer
+  only to the **measured** visitors, not to all page views. Server-side figures such as page
+  views and visitors are not affected.
 - Pages delivered entirely from a cache in front of TYPO3 (static file cache, CDN) never reach
   the middleware and are not counted.
 - Identical IP and user agent (e.g. identical devices behind one NAT) count as one visitor.
