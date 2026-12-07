@@ -56,19 +56,40 @@ all data stays in your own TYPO3 database.
 - **Fits into the backend**: dashboard widgets, a chart above the page module and full
   dark mode support.
 
-| Visitors | Google Search Console |
-|---|---|
-| ![Devices, browsers, referrers, languages, new vs. returning, bots](Documentation/Images/module-visitors.png) | ![Search Console clicks, impressions, CTR and top queries](Documentation/Images/module-search-console.png) |
-
-| Dashboard widgets | Yearly report |
-|---|---|
-| ![Dashboard with analytics widgets](Documentation/Images/dashboard-widgets.png) | ![Yearly report with top pages, winners and peaks](Documentation/Images/module-yearly-report.png) |
-
-| Engagement (optional script) | Events (optional script) |
-|---|---|
-| ![Active time, median, measured bounce rate, scroll depth and events per page](Documentation/Images/module-engagement.png) | ![Custom events per day by category, categories and events with trend](Documentation/Images/module-events.png) |
+## Screenshots
 
 All screenshots show generated test data.
+
+**Visitors** – devices, browsers, referrers, languages, new vs. returning visitors and bots of a
+page.
+
+![Devices, browsers, referrers, languages, new vs. returning, bots](Documentation/Images/module-visitors.png)
+
+**Google Search Console** – clicks, impressions, CTR, position and the top search queries of a
+page (optional import).
+
+![Search Console clicks, impressions, CTR and top queries](Documentation/Images/module-search-console.png)
+
+**Dashboard widgets** – page views, visitors, top pages, organic landing pages and devices on
+the TYPO3 dashboard.
+
+![Dashboard with analytics widgets](Documentation/Images/dashboard-widgets.png)
+
+**Yearly report** – visitor trend, top pages, "winners" (strongest growth within the year)
+and special peaks of a calendar year.
+
+![Yearly report with top pages, winners and peaks](Documentation/Images/module-yearly-report.png)
+
+**Engagement (optional script)** – active time, median, measured bounce rate, share of "read"
+views, scroll depth and the custom events of a page. Only shown when the engagement script is
+enabled.
+
+![Active time, median, measured bounce rate, scroll depth and events per page](Documentation/Images/module-engagement.png)
+
+**Events (optional script)** – all custom events of a site: events per day by category, and the
+categories with their events and trend. Only shown when the engagement script is enabled.
+
+![Custom events per day by category, categories and events with trend](Documentation/Images/module-events.png)
 
 ## Quick start
 
