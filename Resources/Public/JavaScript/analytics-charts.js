@@ -373,6 +373,128 @@ function buildStackedBarConfig(canvas, chartData, t) {
   };
 }
 
+/**
+ * Draws a dashed vertical line on every day the page was changed. Registered per chart
+ * (not globally); colour and markers come from the plugin options, so re-theming via
+ * chart.options keeps it in sync.
+ */
+const changeMarkersPlugin = {
+  id: 'analyticsChangeMarkers',
+  afterDatasetsDraw(chart, args, options) {
+    const markers = options.markers || [];
+    if (!markers.length) {
+      return;
+    }
+    const { ctx, chartArea, scales } = chart;
+    ctx.save();
+    ctx.strokeStyle = options.color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    markers.forEach((marker) => {
+      const x = scales.x.getPixelForValue(marker.index);
+      ctx.beginPath();
+      ctx.moveTo(x, chartArea.top);
+      ctx.lineTo(x, chartArea.bottom);
+      ctx.stroke();
+    });
+    ctx.restore();
+  },
+};
+
+/**
+ * Several line series over the same days (page module header: pageviews + visitors),
+ * optionally with "page changed" markers: {labels, series: [{name, data}], markers: [{index, count}]}.
+ */
+function buildMultiLineConfig(canvas, chartData, t) {
+  const labels = chartData.labels || [];
+  const dates = labels.map(parseIsoDate);
+  const markers = chartData.markers || [];
+  const markerCount = new Map(markers.map((marker) => [marker.index, marker.count]));
+
+  return {
+    type: 'line',
+    plugins: [changeMarkersPlugin],
+    data: {
+      labels,
+      datasets: (chartData.series || []).map((series, slot) => {
+        const color = t.palette[slot % t.palette.length];
+        return {
+          label: series.name,
+          data: series.data,
+          borderColor: color,
+          backgroundColor: color,
+          borderWidth: 2,
+          borderDash: slot > 0 ? [4, 3] : [],
+          tension: 0.3,
+          fill: false,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointHitRadius: 10,
+        };
+      }),
+    },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        analyticsChangeMarkers: { markers, color: t.textVariant },
+        legend: {
+          position: 'bottom',
+          labels: {
+            color: t.text,
+            usePointStyle: true,
+            pointStyle: 'line',
+            boxWidth: 16,
+            boxHeight: 2,
+            padding: 10,
+            font: { size: 11 },
+          },
+        },
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              const date = dates[items[0].dataIndex];
+              return date ? longDateFormat.format(date) : items[0].label;
+            },
+            label: (item) => ` ${item.dataset.label}: ${numberFormat.format(item.parsed.y)}`,
+            footer: (items) => {
+              const count = markerCount.get(items[0].dataIndex);
+              if (!count) {
+                return '';
+              }
+              return `Seite geändert (${count} ${count === 1 ? 'Änderung' : 'Änderungen'})`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { color: t.grid },
+          ticks: {
+            color: t.textVariant,
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 8,
+            callback: (value, index) => (dates[index] ? shortDateFormat.format(dates[index]) : labels[index]),
+          },
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: t.grid },
+          border: { display: false },
+          ticks: {
+            color: t.textVariant,
+            maxTicksLimit: 3,
+            precision: 0,
+            callback: (value) => numberFormat.format(value),
+          },
+        },
+      },
+    },
+  };
+}
+
 function buildConfig(canvas) {
   const dict = JSON.parse(canvas.dataset.chartDict || '{}');
   const t = theme(canvas);
@@ -381,6 +503,8 @@ function buildConfig(canvas) {
       return buildDoughnutConfig(canvas, dict, t);
     case 'stacked-bar':
       return buildStackedBarConfig(canvas, dict, t);
+    case 'multi-line':
+      return buildMultiLineConfig(canvas, dict, t);
     default:
       return buildLineConfig(canvas, dict, t);
   }
@@ -388,7 +512,7 @@ function buildConfig(canvas) {
 
 function hasData(canvas) {
   const dict = JSON.parse(canvas.dataset.chartDict || '{}');
-  if (canvas.dataset.chartType === 'stacked-bar') {
+  if (canvas.dataset.chartType === 'stacked-bar' || canvas.dataset.chartType === 'multi-line') {
     return (dict.series || []).some((series) => series.data.some((value) => value > 0));
   }
   return Object.values(dict).some((value) => value > 0);
