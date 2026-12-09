@@ -595,4 +595,111 @@ class AggregationTaskTest extends FunctionalTestCase
         self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'second', 'day' => $failingDay]));
         self::assertSame(1, $summary->count('*', 'tx_analytics_summary_site', ['site_identifier' => 'second', 'day' => $today]));
     }
+
+    #[Test]
+    public function executeRebuildsFinalDaysOnlyOnce(): void
+    {
+        $this->createSites(['main']);
+        $today = intdiv(time(), 86400) * 86400;
+        $this->insertEventsOnDays('main', [$today - 3 * 86400, $today - 2 * 86400, $today]);
+
+        $first = $this->runTaskRecordingRebuiltDays();
+        $second = $this->runTaskRecordingRebuiltDays();
+
+        self::assertSame([$today - 3 * 86400, $today - 2 * 86400, $today], $first);
+        // Days older than the 4-hour beacon window cannot change any more; today still can.
+        self::assertSame([$today], $second);
+    }
+
+    #[Test]
+    public function executeRetriesAFailedDayAndTheDaysAfterIt(): void
+    {
+        $this->createSites(['main']);
+        $today = intdiv(time(), 86400) * 86400;
+        $failingDay = $today - 5 * 86400;
+        $this->insertEventsOnDays('main', [$failingDay, $today - 3 * 86400, $today]);
+
+        $first = $this->runTaskRecordingRebuiltDays($failingDay);
+        $second = $this->runTaskRecordingRebuiltDays();
+        $third = $this->runTaskRecordingRebuiltDays();
+
+        self::assertSame([$failingDay, $today - 3 * 86400, $today], $first);
+        self::assertSame([$failingDay, $today - 3 * 86400, $today], $second, 'nothing after a failed day counts as final');
+        self::assertSame([$today], $third);
+    }
+
+    #[Test]
+    public function executeTracksFinalDaysPerSite(): void
+    {
+        $this->createSites(['main', 'second']);
+        $today = intdiv(time(), 86400) * 86400;
+        $this->insertEventsOnDays('main', [$today - 2 * 86400]);
+        $this->runTaskRecordingRebuiltDays();
+        $this->insertEventsOnDays('second', [$today - 2 * 86400]);
+
+        self::assertSame([$today - 2 * 86400], $this->runTaskRecordingRebuiltDays(), 'the new site is aggregated, the finished one is not');
+    }
+
+    /**
+     * @param list<string> $identifiers
+     */
+    private function createSites(array $identifiers): void
+    {
+        GeneralUtility::setSingletonInstance(
+            Scheduler::class,
+            (new \ReflectionClass(Scheduler::class))->newInstanceWithoutConstructor()
+        );
+        foreach ($identifiers as $index => $identifier) {
+            $configPath = Environment::getConfigPath() . '/sites/' . $identifier;
+            GeneralUtility::mkdir_deep($configPath);
+            file_put_contents($configPath . '/config.yaml', Yaml::dump([
+                'rootPageId' => $index + 1,
+                'base' => 'https://' . $identifier . '.example.com/',
+                'analytics' => ['enabled' => true],
+            ]));
+        }
+    }
+
+    /**
+     * @param list<int> $days
+     */
+    private function insertEventsOnDays(string $site, array $days): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        foreach ($days as $day) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $day + 100, 'site_identifier' => $site, 'page_id' => 8, 'language_uid' => 0,
+                'url_path' => '/a', 'visitor_hash' => 'hash-a', 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            ]);
+        }
+    }
+
+    /**
+     * @return list<int> the days rebuilt in this run (all sites), in order
+     */
+    private function runTaskRecordingRebuiltDays(?int $failingDay = null): array
+    {
+        $repository = new class ($failingDay) extends SummaryRepository {
+            /** @var list<int> */
+            public array $rebuiltDays = [];
+
+            public function __construct(private readonly ?int $failingDay)
+            {
+                parent::__construct();
+            }
+
+            public function rebuildDay(int $day, string $siteIdentifier): void
+            {
+                $this->rebuiltDays[] = $day;
+                if ($day === $this->failingDay) {
+                    throw new \RuntimeException('simulated aggregation failure');
+                }
+                parent::rebuildDay($day, $siteIdentifier);
+            }
+        };
+        GeneralUtility::addInstance(SummaryRepository::class, $repository);
+        (new AggregationTask())->execute();
+
+        return $repository->rebuiltDays;
+    }
 }

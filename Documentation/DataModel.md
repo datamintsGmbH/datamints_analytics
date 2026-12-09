@@ -7,12 +7,20 @@
 The scheduler task `Datamints\Analytics\Task\AggregationTask` ("Analytics: Aggregation") works on
 every site:
 
-1. It determines **all** days for which raw data still exists and processes them in
-   **ascending order**. The order matters for the new/returning distinction. A newly added
-   statistic is therefore automatically calculated for the whole retention period; older days
-   stay empty.
+1. It determines the days for which raw data still exists and processes them in **ascending
+   order**. The order matters for the new/returning distinction. A day is rebuilt until it is
+   **final**: 5 hours after its end (UTC), when no engagement beacon can arrive for it any more.
+   After that it is rebuilt one last time and then skipped, so a run only processes the last one
+   or two days. The task stores per site in the TYPO3 registry (`sys_registry`, namespace
+   `datamints_analytics`) up to which day this is done. A failed day and all days after it are
+   retried on the next run.
 2. For each of these days it deletes the summary rows and rebuilds them from
    `tx_analytics_event`. Running it several times is safe and never counts twice.
+
+The first run after installing or after an update that adds a statistic processes **all** days for
+which raw data still exists, so a new statistic is calculated for the whole retention period;
+older days stay empty. To force this manually, delete the `datamints_analytics` entries from
+`sys_registry`.
 3. It deletes expired raw data and `tx_analytics_visitor_seen` entries (see
    [Privacy](Privacy.md#deletion)).
 
