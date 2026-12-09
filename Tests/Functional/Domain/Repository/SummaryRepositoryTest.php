@@ -760,8 +760,9 @@ class SummaryRepositoryTest extends FunctionalTestCase
     #[Test]
     public function getDailyCustomEventSeriesByCategoryGroupsByCategoryAndDay(): void
     {
-        $today = (new \DateTimeImmutable('today'))->getTimestamp();
-        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        // Summary rows are UTC day buckets, independent of the server timezone.
+        $today = $this->utcDay(0);
+        $yesterday = $this->utcDay(1);
         $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 3);
         $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'other', 2, 2);
         $this->insertSummaryCustomEvent('site-a', $yesterday, 1, 'download', 'pdf', 9, 4);
@@ -769,7 +770,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
 
         $series = $this->subject->getDailyCustomEventSeriesByCategory('site-a', 7);
 
-        self::assertSame(['cta' => [date('Y-m-d', $today) => 7], 'download' => [date('Y-m-d', $yesterday) => 9]], $series);
+        self::assertSame(['cta' => [gmdate('Y-m-d', $today) => 7], 'download' => [gmdate('Y-m-d', $yesterday) => 9]], $series);
     }
 
     #[Test]
