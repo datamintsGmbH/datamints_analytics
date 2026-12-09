@@ -224,7 +224,8 @@ CREATE TABLE tx_analytics_gsc_page (
 
 	PRIMARY KEY (uid),
 	KEY day_site_page (day, site_identifier, page_id),
-	KEY page_day (page_id, day)
+	KEY page_day (page_id, day),
+	KEY site_day (site_identifier, day)
 );
 
 CREATE TABLE tx_analytics_gsc_query (

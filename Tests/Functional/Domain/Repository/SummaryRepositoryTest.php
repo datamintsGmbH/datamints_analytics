@@ -888,6 +888,20 @@ class SummaryRepositoryTest extends FunctionalTestCase
         }
     }
 
+    /**
+     * getLatestSearchConsoleDayForPage() runs on every page module render; GSC data is kept
+     * forever, so MAX(day) per site must not scan the table.
+     */
+    #[Test]
+    public function searchConsolePageTableHasAnIndexOnSiteAndDay(): void
+    {
+        $indexes = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page')
+            ->createSchemaManager()->listTableIndexes('tx_analytics_gsc_page');
+        $columns = array_map(static fn ($index): array => $index->getColumns(), $indexes);
+
+        self::assertContains(['site_identifier', 'day'], array_values($columns));
+    }
+
     #[Test]
     public function getBounceStatsForPageWithOffsetExcludesToday(): void
     {

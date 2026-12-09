@@ -41,8 +41,9 @@ or *Admin Tools > Maintenance > Analyze Database Structure*.
 > table of the extension. On large installations run it in a maintenance window.
 
 > **Upgrade note (page module header):** the database compare adds the index `page_day` to
-> `tx_analytics_summary_page`, `tx_analytics_summary_bounce` and `tx_analytics_gsc_page`. The
-> header works without it, but it keeps the page module fast on sites with many pages.
+> `tx_analytics_summary_page`, `tx_analytics_summary_bounce` and `tx_analytics_gsc_page`, and the
+> index `site_day` to `tx_analytics_gsc_page`. The header works without them, but they keep the
+> page module fast on sites with many pages.
 
 ## 3. Enable tracking per site
 
