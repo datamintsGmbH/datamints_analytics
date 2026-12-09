@@ -13,6 +13,7 @@ use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
 use Datamints\Analytics\Service\PeakDetector;
+use Datamints\Analytics\Service\TrendBuilder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
@@ -81,6 +82,8 @@ class AnalyticsModuleController
 
     private ComponentFactory $componentFactory;
 
+    private TrendBuilder $trendBuilder;
+
     public function __construct(
         ModuleTemplateFactory $moduleTemplateFactory,
         SummaryRepository $summaryRepository,
@@ -92,7 +95,8 @@ class AnalyticsModuleController
         SiteFinder $siteFinder,
         UriBuilder $uriBuilder,
         PeakDetector $peakDetector,
-        ComponentFactory $componentFactory
+        ComponentFactory $componentFactory,
+        ?TrendBuilder $trendBuilder = null
     ) {
         $this->moduleTemplateFactory = $moduleTemplateFactory;
         $this->summaryRepository = $summaryRepository;
@@ -105,6 +109,7 @@ class AnalyticsModuleController
         $this->uriBuilder = $uriBuilder;
         $this->peakDetector = $peakDetector;
         $this->componentFactory = $componentFactory;
+        $this->trendBuilder = $trendBuilder ?? new TrendBuilder();
     }
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
@@ -222,12 +227,12 @@ class AnalyticsModuleController
             ],
             'bounceStats' => $bounceStats,
             'trends' => [
-                'pageviews' => $this->buildTrend(array_sum(array_column($rows, 'pageviews')), $previousKpis['pageviews']),
-                'uniqueVisitors' => $this->buildTrend(array_sum(array_column($rows, 'unique_visitors')), $previousKpis['unique_visitors']),
-                'sessions' => $this->buildTrend($bounceStats['sessions'], $previousKpis['sessions']),
+                'pageviews' => $this->trendBuilder->relative(array_sum(array_column($rows, 'pageviews')), $previousKpis['pageviews']),
+                'uniqueVisitors' => $this->trendBuilder->relative(array_sum(array_column($rows, 'unique_visitors')), $previousKpis['unique_visitors']),
+                'sessions' => $this->trendBuilder->relative($bounceStats['sessions'], $previousKpis['sessions']),
                 // Fewer bounces are better, and a rate is compared in percentage points.
                 'bounceRate' => $previousKpis['sessions'] > 0 && $bounceStats['sessions'] > 0
-                    ? $this->buildRateTrend($bounceStats['rate'], $previousKpis['rate'], false)
+                    ? $this->trendBuilder->points($bounceStats['rate'], $previousKpis['rate'], false)
                     : null,
             ],
             'previousKpis' => $previousKpis,
@@ -270,9 +275,9 @@ class AnalyticsModuleController
         $currentRates = $rates($current);
         $previousRates = $rates($previous);
         $rateTrend = fn (string $key, bool $higherIsBetter): ?array => $currentRates[$key] !== null && $previousRates[$key] !== null
-            ? $this->buildRateTrend($currentRates[$key], $previousRates[$key], $higherIsBetter)
+            ? $this->trendBuilder->points($currentRates[$key], $previousRates[$key], $higherIsBetter)
             : null;
-        $trendOfNullable = fn (?int $current, ?int $previous): ?array => $this->trendOfNullable($current, $previous);
+        $trendOfNullable = fn (?int $current, ?int $previous): ?array => $this->trendBuilder->relativeOfNullable($current, $previous);
         $percentLabel = fn (?float $value): string => $this->percentLabel($value);
 
         $events = array_map(
@@ -323,14 +328,6 @@ class AnalyticsModuleController
     private function percentLabel(?float $value): string
     {
         return $value === null ? '–' : number_format($value, 1, ',', '.') . "\u{00A0}%";
-    }
-
-    /**
-     * @return array{label: string, direction: string, sentiment: string}|null
-     */
-    private function trendOfNullable(?int $current, ?int $previous): ?array
-    {
-        return $current !== null && $previous !== null ? $this->buildTrend($current, $previous) : null;
     }
 
     /**
@@ -438,54 +435,6 @@ class AnalyticsModuleController
         $menuRegistry->addMenu($menu);
     }
 
-    /**
-     * Relative change of a count against the previous period, e.g. "+7 %".
-     * Null when there is nothing to compare against (previous period empty).
-     *
-     * @return array{label: string, direction: string, sentiment: string}|null
-     */
-    private function buildTrend(int $current, int $previous, bool $higherIsBetter = true): ?array
-    {
-        if ($previous <= 0) {
-            return null;
-        }
-        $change = (int)round(($current - $previous) / $previous * 100);
-
-        return $this->trend($change, sprintf('%+d %%', $change), $higherIsBetter);
-    }
-
-    /**
-     * Change of a percentage value in percentage points, e.g. "-2,3 Pp.".
-     *
-     * @return array{label: string, direction: string, sentiment: string}
-     */
-    private function buildRateTrend(float $current, float $previous, bool $higherIsBetter): array
-    {
-        $change = round($current - $previous, 1);
-        $label = ($change > 0 ? '+' : ($change < 0 ? '−' : '±')) . number_format(abs($change), 1, ',', '.') . ' Pp.';
-
-        return $this->trend($change, $label, $higherIsBetter);
-    }
-
-    /**
-     * @return array{label: string, direction: string, sentiment: string}
-     */
-    private function trend(float $change, string $label, bool $higherIsBetter): array
-    {
-        if ($change == 0) {
-            return ['label' => str_replace(['+0', '-0'], '±0', $label), 'direction' => 'flat', 'sentiment' => 'neutral'];
-        }
-        $up = $change > 0;
-        // Use a real minus sign for the relative labels as well.
-        $label = str_replace('-', '−', $label);
-
-        return [
-            'label' => $label,
-            'direction' => $up ? 'up' : 'down',
-            'sentiment' => $up === $higherIsBetter ? 'positive' : 'negative',
-        ];
-    }
-
     private function addModuleAssets(bool $withCharts): void
     {
         if ($withCharts) {
@@ -590,7 +539,7 @@ class AnalyticsModuleController
                 'name' => $row['name'],
                 'hits' => $row['hits'],
                 'unique_visitors' => $row['unique_visitors'],
-                'trend' => $this->trendOfNullable($row['hits'], $previousRow['hits'] ?? null),
+                'trend' => $this->trendBuilder->relativeOfNullable($row['hits'], $previousRow['hits'] ?? null),
                 'previousHits' => $previousRow['hits'] ?? 0,
                 'selected' => $selectedEvent === [$category, $row['name']],
                 'url' => $buildUrl($baseArguments + ['event' => $key]),
@@ -598,7 +547,7 @@ class AnalyticsModuleController
         }
         uasort($categories, static fn (array $a, array $b): int => [$b['hits'], $a['name']] <=> [$a['hits'], $b['name']]);
         foreach ($categories as $category => &$categoryRow) {
-            $categoryRow['trend'] = $this->trendOfNullable($categoryRow['hits'], $previousByCategory[$category] ?? null);
+            $categoryRow['trend'] = $this->trendBuilder->relativeOfNullable($categoryRow['hits'], $previousByCategory[$category] ?? null);
             $categoryRow['previousHits'] = $previousByCategory[$category] ?? 0;
             $categoryRow['open'] = array_filter($categoryRow['events'], static fn (array $event): bool => $event['selected']) !== [];
         }
@@ -670,11 +619,11 @@ class AnalyticsModuleController
             'siteOptions' => $siteOptions,
             'hasData' => $current !== [],
             'totalHits' => $totalHits,
-            'totalHitsTrend' => $this->buildTrend($totalHits, $previousTotalHits),
+            'totalHitsTrend' => $this->trendBuilder->relative($totalHits, $previousTotalHits),
             'previousTotalHits' => $previousTotalHits,
             'visitorShareLabel' => $this->percentLabel($visitorShare),
             'visitorShareTrend' => $visitorShare !== null && $visitorSharePrevious !== null
-                ? $this->buildRateTrend($visitorShare, $visitorSharePrevious, true)
+                ? $this->trendBuilder->points($visitorShare, $visitorSharePrevious, true)
                 : null,
             'previousVisitorShareLabel' => $this->percentLabel($visitorSharePrevious),
             'topCategories' => $topCategories,
