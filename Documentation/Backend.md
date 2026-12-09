@@ -2,8 +2,8 @@
 
 [← Back to the README](../README.md)
 
-The extension adds the module **Content > Analytics**, a chart in the page module and a group of
-dashboard widgets. Non-admin users only see sites whose root page is inside their web mounts. The
+The extension adds the module **Content > Analytics**, a compact analytics header in the page
+module and a group of dashboard widgets. Non-admin users only see sites whose root page is inside their web mounts. The
 backend views are currently available in German only and support TYPO3's light and dark color
 schemes.
 
@@ -71,21 +71,25 @@ All views and charts follow the color scheme chosen in the backend user settings
 
 ## Page module
 
-Above the content columns of every page, the page module shows a compact analytics header:
+Above the content columns of every page, the page module shows a compact analytics header. It
+answers "how is this page doing, and did my last change make a difference?" without leaving the
+page module.
 
-- **KPI row:** page views, visitors and bounce rate of the page, plus the median engaged time
-  (if the engagement script is active) and Google clicks with the average position (if Search
+- **Period (7 T / 30 T):** switches between the last 7 and the last 30 days without reloading the
+  page. The KPIs cover the complete days up to yesterday; today is still incomplete and is only
+  shown as the last point of the chart.
+- **KPI row:** page views, visitors and bounce rate of the page, plus the median active time
+  (if the engagement script is enabled) and Google clicks with the average position (if Search
   Console is connected). KPIs without data are left out. Each value shows its trend against the
-  previous period of the same length. Google's data arrives with a delay of 2–3 days, so the
-  Google clicks cover the same number of days up to the latest day with data ("bis 06.12.").
+  same number of days directly before; without data in that previous period there is no trend.
+- **Google clicks:** Google's data arrives with a delay of 2–3 days, so the clicks cover the same
+  number of days up to the latest day with data, and the note names that day (e.g. "bis 06.12.").
   The previous period is shifted accordingly.
 - **Chart:** page views and visitors per day. A dashed vertical line marks every day on which the
-  page, one of its translations or one of its content elements was changed (taken from the record
-  history; workspace changes are not counted). The tooltip shows the number of changes. The chart
-  is also shown for pages that were changed but not viewed in the period.
-- **7 T / 30 T:** switches between the last 7 and the last 30 days without reloading the page.
-  The KPIs cover the complete days up to yesterday and compare them with the same number of days
-  before; today is still incomplete and is only shown as the last point of the chart.
+  page, one of its translations or one of its content elements (including deleted ones) was
+  changed, based on the record history; the tooltip shows the number of changes. Changes made in
+  a workspace count on the day they are published. The chart is also shown for pages that were
+  changed but not viewed in the period.
 - **Details:** opens the page in the Analytics module with the selected period. The module's
   period additionally includes today, so its numbers can be slightly higher.
 

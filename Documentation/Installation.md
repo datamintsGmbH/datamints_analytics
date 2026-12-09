@@ -40,6 +40,10 @@ or *Admin Tools > Maintenance > Analyze Database Structure*.
 > `max_scroll`, `beacon_matched` and the index `match_lookup` to `tx_analytics_event`, the largest
 > table of the extension. On large installations run it in a maintenance window.
 
+> **Upgrade note (page module header):** the database compare adds the index `page_day` to
+> `tx_analytics_summary_page`, `tx_analytics_summary_bounce` and `tx_analytics_gsc_page`. The
+> header works without it, but it keeps the page module fast on sites with many pages.
+
 ## 3. Enable tracking per site
 
 Tracking is **off by default** for every site. Enable it in `config/sites/<site>/config.yaml`:

@@ -6,9 +6,9 @@
 
 **datamints_analytics** counts frontend page views **on the server, without cookies**, without a
 JavaScript tracker and without third parties. Raw hits are condensed into daily statistics once
-a day and shown right in the TYPO3 backend: in the **Content > Analytics** module, as a chart in
-the page module and as dashboard widgets. No consent banner is needed for the tracking, and
-all data stays in your own TYPO3 database.
+a day and shown right in the TYPO3 backend: in the **Content > Analytics** module, as a compact
+KPI header in the page module and as dashboard widgets. No consent banner is needed for the
+tracking, and all data stays in your own TYPO3 database.
 
 > **Most of the tracking works without any JavaScript.** Page views, visitors, bounces,
 > referrers, devices and all reports come from the server and need neither a script nor
@@ -53,8 +53,8 @@ all data stays in your own TYPO3 database.
   bounces and custom events from `data-analytics-event` attributes, measured only after consent
   with a small cookieless script ([Configuration](Documentation/Configuration.md#engagement-and-events),
   [Privacy](Documentation/Privacy.md#optional-engagement-and-event-tracking)).
-- **Fits into the backend**: dashboard widgets, a chart above the page module and full
-  dark mode support.
+- **Fits into the backend**: dashboard widgets, a KPI header with trends and "page changed"
+  markers above the page module, and full dark mode support.
 
 ## Screenshots
 
@@ -69,6 +69,11 @@ page.
 page (optional import).
 
 ![Search Console clicks, impressions, CTR and top queries](Documentation/Images/module-search-console.png)
+
+**Page module** – KPIs with trends, page views and visitors per day and markers for the days
+the page was changed, for the last 7 or 30 days, right above the content of every page.
+
+![Analytics header in the page module with KPIs, trends and change markers](Documentation/Images/page-module-header.png)
 
 **Dashboard widgets** – page views, visitors, top pages, organic landing pages and devices on
 the TYPO3 dashboard.
