@@ -30,6 +30,9 @@ class AnalyticsModuleController
     /** Selectable periods (days) of the overview. */
     private const DAYS_OPTIONS = [7, 30, 90, 365];
 
+    /** Pages listed for one custom event - an event can occur on every page of a site. */
+    private const EVENT_PAGES_LIMIT = 50;
+
     /**
      * @var ModuleTemplateFactory
      */
@@ -571,7 +574,11 @@ class AnalyticsModuleController
 
         $pageRanking = null;
         if ($selectedEvent !== null && $site !== '') {
+            // One more than shown, to know whether there are further pages.
+            $eventPages = $this->summaryRepository->getPagesForCustomEvent($site, $selectedEvent[0], $selectedEvent[1], $days, self::EVENT_PAGES_LIMIT + 1);
             $pageRanking = [
+                'limit' => self::EVENT_PAGES_LIMIT,
+                'hasMore' => count($eventPages) > self::EVENT_PAGES_LIMIT,
                 'category' => $selectedEvent[0],
                 'name' => $selectedEvent[1],
                 'pages' => array_map(
@@ -582,7 +589,7 @@ class AnalyticsModuleController
                         'shareLabel' => $this->percentLabel($row['share'] === null ? null : $row['share'] * 100),
                         'url' => $buildUrl(['id' => $row['page_id'], 'view' => 'overview', 'days' => $days]),
                     ],
-                    $this->summaryRepository->getPagesForCustomEvent($site, $selectedEvent[0], $selectedEvent[1], $days)
+                    array_slice($eventPages, 0, self::EVENT_PAGES_LIMIT)
                 ),
             ];
         }
@@ -728,6 +735,12 @@ class AnalyticsModuleController
 
             $firstHalf = $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $fromDay, $midDay - 86400);
             $secondHalf = $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $midDay, $toDay);
+            // The two halves cover the whole year: summing them saves a third pass over all
+            // pages of the year (the most expensive query of the report on large sites).
+            $wholeYear = $firstHalf;
+            foreach ($secondHalf as $pageId => $pageviews) {
+                $wholeYear[$pageId] = ($wholeYear[$pageId] ?? 0) + $pageviews;
+            }
 
             $peaks = [];
             foreach ($this->peakDetector->findPeaks($dailySeries) as $date => $pageviews) {
@@ -744,11 +757,7 @@ class AnalyticsModuleController
                 'totalPageviews' => array_sum($dailySeries),
                 'totalUniqueVisitors' => $this->summaryRepository->getTotalUniqueVisitorsForRange($siteIdentifiers, $fromDay, $toDay),
                 'dailySeries' => $dailySeries,
-                'topPages' => $this->pageRankingBuilder->build(
-                    $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $fromDay, $toDay),
-                    false,
-                    10
-                ),
+                'topPages' => $this->pageRankingBuilder->build($wholeYear, false, 10),
                 'growthRanking' => $this->pageRankingBuilder->buildGrowthRanking($firstHalf, $secondHalf, 10),
                 'peaks' => $peaks,
             ];

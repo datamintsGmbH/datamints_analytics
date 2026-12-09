@@ -495,15 +495,16 @@ class SummaryRepository
      * Pages on which one event of a site occurred, most hits first. share is the event's unique
      * visitors relative to the page's measured visitors (both summed); null without measured visitors.
      *
+     * @param int $limit maximum number of pages (0 = all); an event can occur on every page of a site
      * @return list<array{page_id: int, hits: int, share: ?float}>
      */
-    public function getPagesForCustomEvent(string $siteIdentifier, string $category, string $name, int $days): array
+    public function getPagesForCustomEvent(string $siteIdentifier, string $category, string $name, int $days, int $limit = 0): array
     {
         [$from, $to] = $this->periodBounds($days, 0);
         $pool = GeneralUtility::makeInstance(ConnectionPool::class);
 
         $eventQuery = $pool->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
-        $rows = $eventQuery
+        $eventQuery
             ->selectLiteral('page_id', 'SUM(hits) AS hits', 'SUM(unique_visitors) AS unique_visitors')
             ->from('tx_analytics_summary_custom_event')
             ->where(
@@ -515,9 +516,11 @@ class SummaryRepository
             )
             ->groupBy('page_id')
             ->orderBy('hits', 'DESC')
-            ->addOrderBy('page_id', 'ASC')
-            ->executeQuery()
-            ->fetchAllAssociative();
+            ->addOrderBy('page_id', 'ASC');
+        if ($limit > 0) {
+            $eventQuery->setMaxResults($limit);
+        }
+        $rows = $eventQuery->executeQuery()->fetchAllAssociative();
         if ($rows === []) {
             return [];
         }

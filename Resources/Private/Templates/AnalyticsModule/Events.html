@@ -150,6 +150,9 @@
                                     </tbody>
                                 </table>
                             </div>
+                            <f:if condition="{pageRanking.hasMore}">
+                                <p class="analytics-lead">Die {pageRanking.limit} Seiten mit den meisten Events; das Event kam auf weiteren Seiten vor.</p>
+                            </f:if>
                         </f:then>
                         <f:else>
                             <p class="analytics-empty">Keine Seiten mit diesem Event im Zeitraum.</p>

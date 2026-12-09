@@ -40,10 +40,11 @@ or *Admin Tools > Maintenance > Analyze Database Structure*.
 > `max_scroll`, `beacon_matched` and the index `match_lookup` to `tx_analytics_event`, the largest
 > table of the extension. On large installations run it in a maintenance window.
 
-> **Upgrade note (page module header):** the database compare adds the index `page_day` to
-> `tx_analytics_summary_page`, `tx_analytics_summary_bounce` and `tx_analytics_gsc_page`, and the
-> index `site_day` to `tx_analytics_gsc_page`. The header works without them, but they keep the
-> page module fast on sites with many pages.
+> **Upgrade note (indexes):** the database compare adds indexes to the summary and Search Console
+> tables, so that the backend stays fast with a lot of data (measured with one year of data for
+> 2,000 pages: page views in the module 0.1 s instead of up to 5 s, dashboard 0.2 s instead of
+> 4 s). The backend works without them, but slowly on large sites. Adding them to tables with
+> millions of rows takes up to a few minutes.
 
 ## 3. Enable tracking per site
 

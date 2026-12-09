@@ -58,7 +58,8 @@ CREATE TABLE tx_analytics_summary_page (
 
 	PRIMARY KEY (uid),
 	KEY day_site_page (day, site_identifier, page_id),
-	KEY page_day (page_id, day)
+	KEY page_day (page_id, day),
+	KEY site_day_page (site_identifier, day, page_id, pageviews, measured_visitors)
 );
 
 CREATE TABLE tx_analytics_summary_referrer (
@@ -71,7 +72,9 @@ CREATE TABLE tx_analytics_summary_referrer (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day),
+	KEY site_type_day (site_identifier, referrer_type, day, page_id, hits)
 );
 
 CREATE TABLE tx_analytics_summary_device (
@@ -83,7 +86,9 @@ CREATE TABLE tx_analytics_summary_device (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day),
+	KEY site_day_device (site_identifier, day, device_type, hits)
 );
 
 CREATE TABLE tx_analytics_summary_browser (
@@ -95,7 +100,9 @@ CREATE TABLE tx_analytics_summary_browser (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day),
+	KEY site_day_browser (site_identifier, day, browser, hits)
 );
 
 CREATE TABLE tx_analytics_summary_language (
@@ -107,7 +114,8 @@ CREATE TABLE tx_analytics_summary_language (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day)
 );
 
 CREATE TABLE tx_analytics_summary_bounce (
@@ -138,7 +146,8 @@ CREATE TABLE tx_analytics_summary_custom_event (
 
 	PRIMARY KEY (uid),
 	KEY day_site (day, site_identifier),
-	KEY site_page_day (site_identifier, page_id, day)
+	KEY site_page_day (site_identifier, page_id, day),
+	KEY site_day_event (site_identifier, day, category, name, page_id, hits, unique_visitors)
 );
 
 CREATE TABLE tx_analytics_summary_visitor_type (
@@ -150,7 +159,8 @@ CREATE TABLE tx_analytics_summary_visitor_type (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day)
 );
 
 CREATE TABLE tx_analytics_summary_site (
@@ -176,7 +186,9 @@ CREATE TABLE tx_analytics_summary_traffic (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day),
+	KEY site_day_bot (site_identifier, day, is_bot, hits)
 );
 
 CREATE TABLE tx_analytics_summary_transition (
@@ -188,7 +200,8 @@ CREATE TABLE tx_analytics_summary_transition (
 	hits int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_from (day, site_identifier, from_page_id)
+	KEY day_site_from (day, site_identifier, from_page_id),
+	KEY from_day (from_page_id, day)
 );
 
 CREATE TABLE tx_analytics_visitor_seen (
@@ -225,7 +238,7 @@ CREATE TABLE tx_analytics_gsc_page (
 	PRIMARY KEY (uid),
 	KEY day_site_page (day, site_identifier, page_id),
 	KEY page_day (page_id, day),
-	KEY site_day (site_identifier, day)
+	KEY site_day (site_identifier, day, page_id, clicks, impressions, position_sum)
 );
 
 CREATE TABLE tx_analytics_gsc_query (
@@ -239,7 +252,8 @@ CREATE TABLE tx_analytics_gsc_query (
 	position_sum decimal(14,2) unsigned NOT NULL DEFAULT 0.00,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day)
 );
 
 CREATE TABLE tx_analytics_gsc_url_map (

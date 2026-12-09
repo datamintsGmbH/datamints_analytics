@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Domain\Repository;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -876,30 +877,67 @@ class SummaryRepositoryTest extends FunctionalTestCase
     }
 
     /**
-     * The page module header queries these tables per page on every render.
+     * Indexes the backend views rely on, measured with one year of data for 2,000 pages
+     * (up to 3.2 million rows per table): without them, the per-page views took up to 5 s
+     * and the dashboard up to 4 s.
+     *
+     * - (page_id, day): everything shown for one page over a period
+     * - (site_identifier, day, ...): site-wide breakdowns, including the summed columns so
+     *   the rows of a whole year can be read from the index alone
+     *
+     * @return array<string, array{string, list<string>}>
      */
-    #[Test]
-    public function perPageTablesHaveAnIndexOnPageAndDay(): void
+    public static function requiredIndexes(): array
     {
-        foreach (['tx_analytics_summary_page', 'tx_analytics_summary_bounce', 'tx_analytics_gsc_page'] as $table) {
-            $indexes = $this->getConnectionPool()->getConnectionForTable($table)->createSchemaManager()->listTableIndexes($table);
-            $columns = array_map(static fn ($index): array => $index->getColumns(), $indexes);
-            self::assertContains(['page_id', 'day'], array_values($columns), $table);
-        }
+        return [
+            'page: per page' => ['tx_analytics_summary_page', ['page_id', 'day']],
+            'page: site-wide' => ['tx_analytics_summary_page', ['site_identifier', 'day', 'page_id', 'pageviews', 'measured_visitors']],
+            'bounce: per page' => ['tx_analytics_summary_bounce', ['page_id', 'day']],
+            'referrer: per page' => ['tx_analytics_summary_referrer', ['page_id', 'day']],
+            'referrer: search landing pages' => ['tx_analytics_summary_referrer', ['site_identifier', 'referrer_type', 'day', 'page_id', 'hits']],
+            'device: per page' => ['tx_analytics_summary_device', ['page_id', 'day']],
+            'device: site-wide' => ['tx_analytics_summary_device', ['site_identifier', 'day', 'device_type', 'hits']],
+            'browser: per page' => ['tx_analytics_summary_browser', ['page_id', 'day']],
+            'browser: site-wide' => ['tx_analytics_summary_browser', ['site_identifier', 'day', 'browser', 'hits']],
+            'language: per page' => ['tx_analytics_summary_language', ['page_id', 'day']],
+            'visitor type: per page' => ['tx_analytics_summary_visitor_type', ['page_id', 'day']],
+            'traffic: per page' => ['tx_analytics_summary_traffic', ['page_id', 'day']],
+            'traffic: site-wide' => ['tx_analytics_summary_traffic', ['site_identifier', 'day', 'is_bot', 'hits']],
+            'transition: next pages' => ['tx_analytics_summary_transition', ['from_page_id', 'day']],
+            // One index for the totals and for the pages of one event: with a separate
+            // (site, category, name, ...) index MariaDB chose that one for the totals and read
+            // the whole history instead of the period.
+            'custom events: site-wide and pages of one event' => ['tx_analytics_summary_custom_event', ['site_identifier', 'day', 'category', 'name', 'page_id', 'hits', 'unique_visitors']],
+            'gsc page: per page' => ['tx_analytics_gsc_page', ['page_id', 'day']],
+            'gsc page: site-wide and latest day' => ['tx_analytics_gsc_page', ['site_identifier', 'day', 'page_id', 'clicks', 'impressions', 'position_sum']],
+            'gsc query: per page' => ['tx_analytics_gsc_query', ['page_id', 'day']],
+        ];
     }
 
     /**
-     * getLatestSearchConsoleDayForPage() runs on every page module render; GSC data is kept
-     * forever, so MAX(day) per site must not scan the table.
+     * @param list<string> $columns
      */
     #[Test]
-    public function searchConsolePageTableHasAnIndexOnSiteAndDay(): void
+    #[DataProvider('requiredIndexes')]
+    public function tableHasIndexForBackendQueries(string $table, array $columns): void
     {
-        $indexes = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page')
-            ->createSchemaManager()->listTableIndexes('tx_analytics_gsc_page');
-        $columns = array_map(static fn ($index): array => $index->getColumns(), $indexes);
+        $indexes = $this->getConnectionPool()->getConnectionForTable($table)->createSchemaManager()->listTableIndexes($table);
+        $indexColumns = array_values(array_map(static fn ($index): array => $index->getColumns(), $indexes));
 
-        self::assertContains(['site_identifier', 'day'], array_values($columns));
+        self::assertContains($columns, $indexColumns);
+    }
+
+    #[Test]
+    public function getPagesForCustomEventReturnsTheTopPagesUpToTheLimit(): void
+    {
+        $today = $this->utcDay(0);
+        foreach ([1 => 5, 2 => 9, 3 => 7] as $page => $hits) {
+            $this->insertSummaryCustomEvent('site-a', $today, $page, 'cta', 'click', $hits, 1);
+        }
+
+        $result = $this->subject->getPagesForCustomEvent('site-a', 'cta', 'click', 7, 2);
+
+        self::assertSame([2, 3], array_column($result, 'page_id'));
     }
 
     #[Test]

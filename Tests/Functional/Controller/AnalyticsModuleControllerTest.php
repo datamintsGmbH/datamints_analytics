@@ -448,6 +448,36 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
      * @param array<int,string> $siteByPageId page id => identifier
      * @param string[] $engagementSites identifiers of sites with engagement tracking enabled
      */
+    #[Test]
+    public function yearlyReportRanksTopPagesByTheWholeYear(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('pages')->insert('pages', ['uid' => 8, 'pid' => 0, 'doktype' => 1, 'title' => 'Root', 'slug' => '/']);
+        $pool->getConnectionForTable('pages')->insert('pages', ['uid' => 30, 'pid' => 8, 'doktype' => 1, 'title' => 'Ganzjahresseite', 'slug' => '/ganzjahr']);
+        $pool->getConnectionForTable('pages')->insert('pages', ['uid' => 31, 'pid' => 8, 'doktype' => 1, 'title' => 'Herbstseite', 'slug' => '/herbst']);
+        $year = (int)gmdate('Y') - 1;
+        $january = gmmktime(0, 0, 0, 1, 15, $year);
+        $november = gmmktime(0, 0, 0, 11, 15, $year);
+        // Page 30: 100 in the first and 50 in the second half of the year = 150; page 31: 120 in the second half only.
+        foreach ([[$january, 30, 100], [$november, 30, 50], [$november, 31, 120]] as [$day, $pageId, $pageviews]) {
+            $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+                'day' => $day, 'site_identifier' => 'test-site', 'page_id' => $pageId, 'language_uid' => 0, 'pageviews' => $pageviews, 'unique_visitors' => 1,
+            ]);
+        }
+        foreach ([[$january, 100], [$november, 170]] as [$day, $pageviews]) {
+            $pool->getConnectionForTable('tx_analytics_summary_site')->insert('tx_analytics_summary_site', [
+                'day' => $day, 'site_identifier' => 'test-site', 'pageviews' => $pageviews, 'unique_visitors' => 1,
+            ]);
+        }
+        $subject = $this->createControllerWithSites(['test-site' => 8]);
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'yearly', 'year' => $year]))->getBody();
+        $topPages = substr($body, (int)strpos($body, 'analytics-yearly-report-top'), 4000);
+
+        self::assertMatchesRegularExpression('/Ganzjahresseite.*?150.*?Herbstseite.*?120/s', $topPages);
+    }
+
     private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController
     {
         $siteObjects = [];
