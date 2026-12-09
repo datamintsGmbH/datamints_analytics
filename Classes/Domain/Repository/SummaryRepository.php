@@ -789,9 +789,9 @@ class SummaryRepository
     /**
      * @return array{clicks:int, impressions:int, ctr:float, position:float}
      */
-    public function getSearchConsoleSummaryForPage(int $pageId, int $days): array
+    public function getSearchConsoleSummaryForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
-        $since = $this->daysAgoTimestamp($days);
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_page');
         $queryBuilder = $connection->createQueryBuilder();
 
@@ -800,7 +800,8 @@ class SummaryRepository
             ->from('tx_analytics_gsc_page')
             ->where(
                 $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAssociative();
@@ -1036,6 +1037,45 @@ class SummaryRepository
         $series = [];
         foreach ($rows as $row) {
             $series[(new \DateTimeImmutable('@' . $row['day']))->format('Y-m-d')] = (int)$row['pageviews'];
+        }
+
+        return $series;
+    }
+
+    /**
+     * Daily pageviews and unique visitors of one page (all languages and content items summed),
+     * with one entry per day from $days days ago up to today - days without data are 0.
+     *
+     * @return array{labels: list<string>, pageviews: list<int>, visitors: list<int>} labels are Y-m-d (UTC day buckets)
+     */
+    public function getDailySeriesForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getConnectionForTable('tx_analytics_summary_page')
+            ->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('day', 'SUM(pageviews) AS pageviews', 'SUM(unique_visitors) AS unique_visitors')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
+            )
+            ->groupBy('day')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $byDay = [];
+        foreach ($rows as $row) {
+            $byDay[(int)$row['day']] = $row;
+        }
+
+        $series = ['labels' => [], 'pageviews' => [], 'visitors' => []];
+        for ($day = $since, $i = 0; $i <= $days; $i++, $day += 86400) {
+            $series['labels'][] = gmdate('Y-m-d', $day);
+            $series['pageviews'][] = (int)($byDay[$day]['pageviews'] ?? 0);
+            $series['visitors'][] = (int)($byDay[$day]['unique_visitors'] ?? 0);
         }
 
         return $series;

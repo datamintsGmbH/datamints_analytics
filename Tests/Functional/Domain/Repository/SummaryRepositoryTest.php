@@ -792,4 +792,52 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(1, $result[1]['page_id']);
         self::assertEqualsWithDelta(0.25, $result[1]['share'], 0.0001);
     }
+
+    private function utcDay(int $daysAgo): int
+    {
+        return (intdiv(time(), 86400) - $daysAgo) * 86400;
+    }
+
+    #[Test]
+    public function getDailySeriesForPageFillsMissingDaysWithZero(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        foreach ([[0, 10, 8], [2, 4, 3], [10, 999, 99]] as [$daysAgo, $pageviews, $visitors]) {
+            $connection->insert('tx_analytics_summary_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 500, 'language_uid' => 0,
+                'content_namespace' => null, 'content_identifier' => null, 'pageviews' => $pageviews, 'unique_visitors' => $visitors,
+            ]);
+        }
+
+        $series = $this->subject->getDailySeriesForPage(500, 6);
+
+        self::assertCount(7, $series['labels']);
+        self::assertSame([0, 0, 0, 0, 4, 0, 10], $series['pageviews']);
+        self::assertSame([0, 0, 0, 0, 3, 0, 8], $series['visitors']);
+        self::assertSame(gmdate('Y-m-d', $this->utcDay(0)), $series['labels'][6]);
+    }
+
+    #[Test]
+    public function getDailySeriesForPageReturnsZerosForPageWithoutData(): void
+    {
+        $series = $this->subject->getDailySeriesForPage(999, 6);
+
+        self::assertSame(array_fill(0, 7, 0), $series['pageviews']);
+        self::assertSame(array_fill(0, 7, 0), $series['visitors']);
+    }
+
+    #[Test]
+    public function getSearchConsoleSummaryForPageWithOffsetUsesPreviousWindow(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        foreach ([[0, 5], [10, 7]] as [$daysAgo, $clicks]) {
+            $connection->insert('tx_analytics_gsc_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 501,
+                'clicks' => $clicks, 'impressions' => 100, 'position_sum' => 500,
+            ]);
+        }
+
+        self::assertSame(5, $this->subject->getSearchConsoleSummaryForPage(501, 6)['clicks']);
+        self::assertSame(7, $this->subject->getSearchConsoleSummaryForPage(501, 6, 7)['clicks']);
+    }
 }
