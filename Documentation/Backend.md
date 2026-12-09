@@ -71,10 +71,19 @@ All views and charts follow the color scheme chosen in the backend user settings
 
 ## Page module
 
-Above the content columns of every page, the page module shows a compact chart of the page views
-of the last 7 days, with a link to the details in the Analytics module.
+Above the content columns of every page, the page module shows a compact analytics header:
 
-![Page views chart in the page module](Images/page-module-header.png)
+- **KPI row:** page views, visitors and bounce rate of the page, plus the median engaged time
+  (if the engagement script is active) and Google clicks with the average position (if Search
+  Console is connected). KPIs without data are left out. Each value shows its trend against the
+  previous period of the same length.
+- **Chart:** page views and visitors per day. A dashed vertical line marks every day on which the
+  page, one of its translations or one of its content elements was changed (taken from the record
+  history; workspace changes are not counted). The tooltip shows the number of changes.
+- **7 T / 30 T:** switches between the last 7 and the last 30 days without reloading the page.
+- **Details:** opens the page in the Analytics module.
+
+![Analytics header in the page module](Images/page-module-header.png)
 
 ## Dashboard widgets
 
