@@ -887,4 +887,37 @@ class SummaryRepositoryTest extends FunctionalTestCase
             self::assertContains(['page_id', 'day'], array_values($columns), $table);
         }
     }
+
+    #[Test]
+    public function getBounceStatsForPageWithOffsetExcludesToday(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_bounce');
+        foreach ([[0, 10, 9], [1, 20, 5], [2, 40, 40]] as [$daysAgo, $sessions, $bounces]) {
+            $connection->insert('tx_analytics_summary_bounce', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 507, 'sessions' => $sessions, 'bounces' => $bounces,
+            ]);
+        }
+
+        self::assertSame(['sessions' => 20, 'bounces' => 5, 'rate' => 25.0], $this->subject->getBounceStatsForPage(507, 0, 1));
+        self::assertSame(30, $this->subject->getBounceStatsForPage(507, 1)['sessions']);
+    }
+
+    #[Test]
+    public function getPreviousPeriodKpisForPageWithOffsetPrecedesTheShiftedPeriod(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        foreach ([[7, 100], [8, 5], [14, 3], [15, 1000]] as [$daysAgo, $pageviews]) {
+            $connection->insert('tx_analytics_summary_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 508, 'language_uid' => 0,
+                'pageviews' => $pageviews, 'unique_visitors' => 1,
+            ]);
+        }
+
+        // Current period: the 7 complete days up to yesterday (7..1 days ago); previous: 14..8 days ago.
+        $previous = $this->subject->getPreviousPeriodKpisForPage(508, 6, 1);
+
+        self::assertSame(8, $previous['pageviews']);
+        self::assertSame($this->utcDay(14), $previous['from']);
+        self::assertSame($this->utcDay(8), $previous['to']);
+    }
 }

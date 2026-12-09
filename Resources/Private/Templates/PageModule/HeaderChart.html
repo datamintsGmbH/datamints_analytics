@@ -7,10 +7,10 @@
         <div class="analytics-page-header-actions">
             <div class="btn-group btn-group-sm analytics-range-toggle" role="group" aria-label="Zeitraum">
                 <f:for each="{ranges}" as="range" key="days">
-                    <button type="button" class="btn btn-default" data-analytics-range="{days}" aria-pressed="{f:if(condition: '{days} == {defaultRange}', then: 'true', else: 'false')}">{days} T</button>
+                    <button type="button" class="btn btn-default" data-analytics-range="{days}" data-analytics-details-url="{detailsUrls.{days}}" title="Kennzahlen: die {days} vollständigen Tage bis gestern, verglichen mit den {days} Tagen davor. Das Diagramm zeigt zusätzlich heute." aria-pressed="{f:if(condition: '{days} == {defaultRange}', then: 'true', else: 'false')}">{days} T</button>
                 </f:for>
             </div>
-            <a class="btn btn-default btn-sm" href="{analyticsModuleUrl}"><core:icon identifier="module-web-analytics" size="small" /> Details</a>
+            <a class="btn btn-default btn-sm" href="{detailsUrls.{defaultRange}}" data-analytics-details-link><core:icon identifier="module-web-analytics" size="small" /> Details</a>
         </div>
     </div>
     <div class="card-body">
@@ -41,6 +41,7 @@
                     <canvas
                         data-analytics-chart='1'
                         data-chart-type='multi-line'
+                        data-chart-has-data="{f:if(condition: range.hasData, then: '1', else: '0')}"
                         data-chart-dict='{range.chart -> f:format.json()}'
                         role="img"
                         aria-label="Liniendiagramm: Pageviews und Besucher der letzten {days} Tage"

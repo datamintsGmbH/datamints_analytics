@@ -74,14 +74,19 @@ final class PageModuleAnalyticsHeaderListener
         $this->pageRenderer->loadJavaScriptModule('@datamints/analytics/page-header.js');
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/Analytics.css');
 
-        // "7 days" = today plus the 6 days before (7 day buckets), likewise for 30.
+        // N days = the N complete days up to yesterday; the chart shows today as well.
         $ranges = $this->pageHeaderDataBuilder->buildRanges($pageId, [7, 30]);
+        // The module's "7 Tage" period consists of the same complete days plus today.
+        $detailsUrls = [];
+        foreach (array_keys($ranges) as $range) {
+            $detailsUrls[$range] = (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'days' => $range]);
+        }
 
         $view = $this->backendViewFactory->create($request, ['datamints/analytics']);
         $view->assignMultiple([
             'ranges' => $ranges,
             'defaultRange' => 7,
-            'analyticsModuleUrl' => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId]),
+            'detailsUrls' => $detailsUrls,
         ]);
 
         return $view->render('PageModule/HeaderChart');

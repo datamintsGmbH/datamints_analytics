@@ -589,12 +589,13 @@ class SummaryRepository
      * $days-based methods (getPageSummary(), getBounceStatsForPage()), with the
      * same number of day buckets - used for the trend shown on the KPI tiles.
      *
+     * @param int $offsetDays the current period is shifted back by this many days (see periodBounds())
      * @return array{pageviews: int, unique_visitors: int, sessions: int, bounces: int, rate: float, from: int, to: int}
      *         from/to are the first and last day bucket (UTC midnight) of the previous period
      */
-    public function getPreviousPeriodKpisForPage(int $pageId, int $days): array
+    public function getPreviousPeriodKpisForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
-        $currentStart = $this->daysAgoTimestamp($days);
+        [$currentStart] = $this->periodBounds($days, $offsetDays);
         // The current period spans $days + 1 buckets (today included), so the
         // previous one does as well.
         $previousStart = $currentStart - ($days + 1) * 86400;
@@ -642,11 +643,12 @@ class SummaryRepository
     }
 
     /**
+     * @param int $offsetDays shifts the period back by this many days (see periodBounds())
      * @return array{sessions: int, bounces: int, rate: float} rate is a percentage (0-100), rounded to one decimal
      */
-    public function getBounceStatsForPage(int $pageId, int $days): array
+    public function getBounceStatsForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
-        $since = $this->daysAgoTimestamp($days);
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_bounce');
         $queryBuilder = $connection->createQueryBuilder();
 
@@ -655,7 +657,8 @@ class SummaryRepository
             ->from('tx_analytics_summary_bounce')
             ->where(
                 $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAssociative();

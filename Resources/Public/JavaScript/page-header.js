@@ -17,6 +17,11 @@ document.addEventListener('click', (event) => {
   header.querySelectorAll('[data-analytics-range]').forEach((other) => {
     other.setAttribute('aria-pressed', other === button ? 'true' : 'false');
   });
+  // "Details" opens the Analytics module with the same period.
+  const detailsLink = header.querySelector('[data-analytics-details-link]');
+  if (detailsLink && button.dataset.analyticsDetailsUrl) {
+    detailsLink.href = button.dataset.analyticsDetailsUrl;
+  }
   header.querySelectorAll('[data-analytics-range-panel]').forEach((panel) => {
     const visible = panel.dataset.analyticsRangePanel === range;
     panel.hidden = !visible;

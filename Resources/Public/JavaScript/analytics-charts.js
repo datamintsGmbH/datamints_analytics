@@ -511,6 +511,10 @@ function buildConfig(canvas) {
 }
 
 function hasData(canvas) {
+  // Set server-side where "something to show" is more than non-zero values (page module header).
+  if (canvas.dataset.chartHasData !== undefined) {
+    return canvas.dataset.chartHasData === '1';
+  }
   const dict = JSON.parse(canvas.dataset.chartDict || '{}');
   if (canvas.dataset.chartType === 'stacked-bar' || canvas.dataset.chartType === 'multi-line') {
     return (dict.series || []).some((series) => series.data.some((value) => value > 0));

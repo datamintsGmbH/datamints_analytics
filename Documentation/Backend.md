@@ -81,9 +81,13 @@ Above the content columns of every page, the page module shows a compact analyti
   The previous period is shifted accordingly.
 - **Chart:** page views and visitors per day. A dashed vertical line marks every day on which the
   page, one of its translations or one of its content elements was changed (taken from the record
-  history; workspace changes are not counted). The tooltip shows the number of changes.
+  history; workspace changes are not counted). The tooltip shows the number of changes. The chart
+  is also shown for pages that were changed but not viewed in the period.
 - **7 T / 30 T:** switches between the last 7 and the last 30 days without reloading the page.
-- **Details:** opens the page in the Analytics module.
+  The KPIs cover the complete days up to yesterday and compare them with the same number of days
+  before; today is still incomplete and is only shown as the last point of the chart.
+- **Details:** opens the page in the Analytics module with the selected period. The module's
+  period additionally includes today, so its numbers can be slightly higher.
 
 ![Analytics header in the page module](Images/page-module-header.png)
 
