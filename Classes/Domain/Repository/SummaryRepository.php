@@ -792,6 +792,17 @@ class SummaryRepository
     public function getSearchConsoleSummaryForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
         [$from, $to] = $this->periodBounds($days, $offsetDays);
+
+        return $this->getSearchConsoleSummaryForPageInRange($pageId, $from, $to);
+    }
+
+    /**
+     * @param int $from first day bucket (inclusive)
+     * @param int $to end day bucket (exclusive)
+     * @return array{clicks:int, impressions:int, ctr:float, position:float}
+     */
+    public function getSearchConsoleSummaryForPageInRange(int $pageId, int $from, int $to): array
+    {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_page');
         $queryBuilder = $connection->createQueryBuilder();
 
@@ -816,6 +827,30 @@ class SummaryRepository
             'ctr' => $impressions > 0 ? $clicks / $impressions : 0.0,
             'position' => $impressions > 0 ? $positionSum / $impressions : 0.0,
         ];
+    }
+
+    /**
+     * Latest day with Search Console data of the site(s) the page belongs to. Google's data lags
+     * 2-3 days, so this is usually not today; null if the page never had Search Console data.
+     */
+    public function getLatestSearchConsoleDayForPage(int $pageId): ?int
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_page');
+        $sites = $connection->executeQuery(
+            'SELECT DISTINCT site_identifier FROM tx_analytics_gsc_page WHERE page_id = :page',
+            ['page' => $pageId],
+            ['page' => Connection::PARAM_INT]
+        )->fetchFirstColumn();
+        if ($sites === []) {
+            return null;
+        }
+        $latest = $connection->executeQuery(
+            'SELECT MAX(day) FROM tx_analytics_gsc_page WHERE site_identifier IN (:sites)',
+            ['sites' => $sites],
+            ['sites' => Connection::PARAM_STR_ARRAY]
+        )->fetchOne();
+
+        return $latest === null || $latest === false ? null : (int)$latest;
     }
 
     /**

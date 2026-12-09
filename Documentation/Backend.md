@@ -76,7 +76,9 @@ Above the content columns of every page, the page module shows a compact analyti
 - **KPI row:** page views, visitors and bounce rate of the page, plus the median engaged time
   (if the engagement script is active) and Google clicks with the average position (if Search
   Console is connected). KPIs without data are left out. Each value shows its trend against the
-  previous period of the same length.
+  previous period of the same length. Google's data arrives with a delay of 2–3 days, so the
+  Google clicks cover the same number of days up to the latest day with data ("bis 06.12.").
+  The previous period is shifted accordingly.
 - **Chart:** page views and visitors per day. A dashed vertical line marks every day on which the
   page, one of its translations or one of its content elements was changed (taken from the record
   history; workspace changes are not counted). The tooltip shows the number of changes.

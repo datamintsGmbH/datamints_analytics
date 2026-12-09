@@ -75,10 +75,7 @@ final class PageModuleAnalyticsHeaderListener
         $this->pageRenderer->addCssFile('EXT:datamints_analytics/Resources/Public/Css/Analytics.css');
 
         // "7 days" = today plus the 6 days before (7 day buckets), likewise for 30.
-        $ranges = [];
-        foreach ([7, 30] as $range) {
-            $ranges[$range] = $this->pageHeaderDataBuilder->build($pageId, $range - 1);
-        }
+        $ranges = $this->pageHeaderDataBuilder->buildRanges($pageId, [7, 30]);
 
         $view = $this->backendViewFactory->create($request, ['datamints/analytics']);
         $view->assignMultiple([

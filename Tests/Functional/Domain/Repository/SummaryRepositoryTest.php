@@ -841,4 +841,50 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertSame(5, $this->subject->getSearchConsoleSummaryForPage(501, 6)['clicks']);
         self::assertSame(7, $this->subject->getSearchConsoleSummaryForPage(501, 6, 7)['clicks']);
     }
+
+    #[Test]
+    public function getLatestSearchConsoleDayForPageReturnsLatestDayOfThePagesSite(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        foreach ([['main', 502, 5], ['main', 503, 2], ['other', 504, 0]] as [$site, $page, $daysAgo]) {
+            $connection->insert('tx_analytics_gsc_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => $site, 'page_id' => $page,
+                'clicks' => 1, 'impressions' => 10, 'position_sum' => 30,
+            ]);
+        }
+
+        // Page 502 has no rows in the last days, but the site has: Google's data reaches 2 days ago.
+        self::assertSame($this->utcDay(2), $this->subject->getLatestSearchConsoleDayForPage(502));
+        self::assertNull($this->subject->getLatestSearchConsoleDayForPage(505));
+    }
+
+    #[Test]
+    public function getSearchConsoleSummaryForPageInRangeExcludesTheEndDay(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        foreach ([[3, 5], [4, 7], [10, 100]] as [$daysAgo, $clicks]) {
+            $connection->insert('tx_analytics_gsc_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 506,
+                'clicks' => $clicks, 'impressions' => 100, 'position_sum' => 400,
+            ]);
+        }
+
+        $summary = $this->subject->getSearchConsoleSummaryForPageInRange(506, $this->utcDay(9), $this->utcDay(3));
+
+        self::assertSame(7, $summary['clicks']);
+        self::assertSame(4.0, $summary['position']);
+    }
+
+    /**
+     * The page module header queries these tables per page on every render.
+     */
+    #[Test]
+    public function perPageTablesHaveAnIndexOnPageAndDay(): void
+    {
+        foreach (['tx_analytics_summary_page', 'tx_analytics_summary_bounce', 'tx_analytics_gsc_page'] as $table) {
+            $indexes = $this->getConnectionPool()->getConnectionForTable($table)->createSchemaManager()->listTableIndexes($table);
+            $columns = array_map(static fn ($index): array => $index->getColumns(), $indexes);
+            self::assertContains(['page_id', 'day'], array_values($columns), $table);
+        }
+    }
 }

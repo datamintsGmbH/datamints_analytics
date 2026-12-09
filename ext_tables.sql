@@ -57,7 +57,8 @@ CREATE TABLE tx_analytics_summary_page (
 	measured_visitors int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day)
 );
 
 CREATE TABLE tx_analytics_summary_referrer (
@@ -121,7 +122,8 @@ CREATE TABLE tx_analytics_summary_bounce (
 	bounces_engaged int(11) unsigned NOT NULL DEFAULT 0,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day)
 );
 
 CREATE TABLE tx_analytics_summary_custom_event (
@@ -221,7 +223,8 @@ CREATE TABLE tx_analytics_gsc_page (
 	position_sum decimal(14,2) unsigned NOT NULL DEFAULT 0.00,
 
 	PRIMARY KEY (uid),
-	KEY day_site_page (day, site_identifier, page_id)
+	KEY day_site_page (day, site_identifier, page_id),
+	KEY page_day (page_id, day)
 );
 
 CREATE TABLE tx_analytics_gsc_query (

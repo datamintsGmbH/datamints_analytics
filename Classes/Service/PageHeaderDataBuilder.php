@@ -21,6 +21,31 @@ final class PageHeaderDataBuilder
     ) {}
 
     /**
+     * Several periods at once (e.g. [7, 30] day buckets, today included). The daily series and the
+     * change history are loaded once for the longest period; shorter periods are its tail.
+     *
+     * @param list<int> $ranges number of day buckets per period
+     * @return array<int, array> period => see build()
+     */
+    public function buildRanges(int $pageId, array $ranges): array
+    {
+        $series = $this->summaryRepository->getDailySeriesForPage($pageId, max($ranges) - 1);
+        $changes = $this->changeCounts($pageId, $series['labels']);
+        $latestSearchDay = $this->summaryRepository->getLatestSearchConsoleDayForPage($pageId);
+
+        $result = [];
+        foreach ($ranges as $range) {
+            $result[$range] = $this->buildFromSeries($pageId, $range - 1, [
+                'labels' => array_slice($series['labels'], -$range),
+                'pageviews' => array_slice($series['pageviews'], -$range),
+                'visitors' => array_slice($series['visitors'], -$range),
+            ], $changes, $latestSearchDay);
+        }
+
+        return $result;
+    }
+
+    /**
      * @param int $days number of days before today; the period has $days + 1 day buckets (today included)
      * @return array{
      *     days: int,
@@ -31,7 +56,15 @@ final class PageHeaderDataBuilder
      */
     public function build(int $pageId, int $days): array
     {
-        $series = $this->summaryRepository->getDailySeriesForPage($pageId, $days);
+        return $this->buildRanges($pageId, [$days + 1])[$days + 1];
+    }
+
+    /**
+     * @param array{labels: list<string>, pageviews: list<int>, visitors: list<int>} $series exactly $days + 1 entries
+     * @param array<string,int> $changes Y-m-d => number of changes
+     */
+    private function buildFromSeries(int $pageId, int $days, array $series, array $changes, ?int $latestSearchDay): array
+    {
         $previous = $this->summaryRepository->getPreviousPeriodKpisForPage($pageId, $days);
         $previousOffset = $days + 1;
 
@@ -59,16 +92,19 @@ final class PageHeaderDataBuilder
             $kpis[] = $this->kpi('engagedTime', 'Ø Verweildauer', $this->duration($median), $this->trendBuilder->relativeOfNullable($median, $previousMedian));
         }
 
-        $search = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days);
-        if ($search['impressions'] > 0) {
-            $previousSearch = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days, $previousOffset);
-            $kpis[] = $this->kpi(
-                'searchClicks',
-                'Google-Klicks',
-                $this->number($search['clicks']),
-                $this->trendBuilder->relative($search['clicks'], $previousSearch['clicks']),
-                'Ø Pos. ' . number_format($search['position'], 1, ',', '.')
-            );
+        if ($latestSearchDay !== null) {
+            $searchKpi = $this->searchKpi($pageId, $days, $latestSearchDay);
+            if ($searchKpi !== null) {
+                $kpis[] = $searchKpi;
+            }
+        }
+
+        $indexByDay = array_flip($series['labels']);
+        $markers = [];
+        foreach ($changes as $day => $count) {
+            if (isset($indexByDay[$day])) {
+                $markers[] = ['index' => $indexByDay[$day], 'count' => $count];
+            }
         }
 
         return [
@@ -80,31 +116,46 @@ final class PageHeaderDataBuilder
                     ['name' => 'Pageviews', 'data' => $series['pageviews']],
                     ['name' => 'Besucher', 'data' => $series['visitors']],
                 ],
-                'markers' => $this->markers($pageId, $series['labels']),
+                'markers' => $markers,
             ],
             'hasData' => $pageviews > 0,
         ];
     }
 
     /**
-     * @param list<string> $labels
-     * @return list<array{index: int, count: int}>
+     * Google's data lags 2-3 days: both windows end with the latest day that has Search Console
+     * data, otherwise the current window would always be incomplete and the trend always negative.
      */
-    private function markers(int $pageId, array $labels): array
+    private function searchKpi(int $pageId, int $days, int $latestSearchDay): ?array
+    {
+        $length = ($days + 1) * 86400;
+        $to = $latestSearchDay + 86400;
+        $search = $this->summaryRepository->getSearchConsoleSummaryForPageInRange($pageId, $to - $length, $to);
+        if ($search['impressions'] <= 0) {
+            return null;
+        }
+        $previous = $this->summaryRepository->getSearchConsoleSummaryForPageInRange($pageId, $to - 2 * $length, $to - $length);
+
+        return $this->kpi(
+            'searchClicks',
+            'Google-Klicks',
+            $this->number($search['clicks']),
+            $this->trendBuilder->relative($search['clicks'], $previous['clicks']),
+            'Ø Pos. ' . number_format($search['position'], 1, ',', '.') . ' · bis ' . gmdate('d.m.', $latestSearchDay)
+        );
+    }
+
+    /**
+     * @param list<string> $labels
+     * @return array<string,int>
+     */
+    private function changeCounts(int $pageId, array $labels): array
     {
         if ($labels === []) {
             return [];
         }
-        $from = (int)strtotime($labels[0] . ' 00:00:00 UTC');
-        $indexByDay = array_flip($labels);
-        $markers = [];
-        foreach ($this->changeHistoryRepository->getChangeCountsByDay($pageId, $from) as $day => $count) {
-            if (isset($indexByDay[$day])) {
-                $markers[] = ['index' => $indexByDay[$day], 'count' => $count];
-            }
-        }
 
-        return $markers;
+        return $this->changeHistoryRepository->getChangeCountsByDay($pageId, (int)strtotime($labels[0] . ' 00:00:00 UTC'));
     }
 
     /**
