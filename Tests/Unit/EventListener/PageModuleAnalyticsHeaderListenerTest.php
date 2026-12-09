@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Datamints\Analytics\Tests\Unit\EventListener;
 
+use Datamints\Analytics\Domain\Repository\ChangeHistoryRepository;
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\EventListener\PageModuleAnalyticsHeaderListener;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use Datamints\Analytics\Service\PageHeaderDataBuilder;
+use Datamints\Analytics\Service\TrendBuilder;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Backend\Routing\UriBuilder;
@@ -37,8 +40,12 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
         $pageRepository = $this->createStub(PageRepository::class);
         $pageRepository->method('getDoktype')->willReturn($doktype);
 
-        $summaryRepository = $this->createStub(SummaryRepository::class);
-        $summaryRepository->method('getDailyPageviewsSeriesForPage')->willReturn(['2026-09-20' => 3]);
+        // render() returns early in all these cases, so the data builder is never asked for data.
+        $pageHeaderDataBuilder = new PageHeaderDataBuilder(
+            $this->createStub(SummaryRepository::class),
+            $this->createStub(ChangeHistoryRepository::class),
+            new TrendBuilder()
+        );
 
         $pageRenderer = $this->createStub(PageRenderer::class);
         $uriBuilder = $this->createStub(UriBuilder::class);
@@ -49,7 +56,7 @@ class PageModuleAnalyticsHeaderListenerTest extends TestCase
             $siteFinder,
             $accessibleSiteResolver,
             $pageRepository,
-            $summaryRepository,
+            $pageHeaderDataBuilder,
             $pageRenderer,
             $uriBuilder,
             $backendViewFactory
