@@ -187,13 +187,16 @@ class AnalyticsModuleController
         $searchConsoleSummary = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days);
         $topSearchQueries = $this->summaryRepository->getTopSearchQueriesForPage($pageId, $days, 10);
 
-        $childPageIds = $this->pageRepository->getChildPageIds($pageId, $this->getExcludeDoktypes($pageId));
+        $childPageIds = array_values(array_diff(
+            $this->pageRepository->getChildPageIds($pageId, $this->getExcludeDoktypes($pageId)),
+            $this->getErrorPageIds()
+        ));
         // array union (not array_merge, which renumbers integer keys): real
         // pageview counts take precedence, missing child pages default to 0.
         $pageviewsByChildPageId = $this->summaryRepository->getPageviewsForPageIds($childPageIds, $days)
             + array_fill_keys($childPageIds, 0);
-        $subpages = $this->pageRankingBuilder->build($pageviewsByChildPageId);
-        $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
+        $subpages = $this->pageRankingBuilder->build($pageviewsByChildPageId, false, null, false);
+        $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10, false);
 
         $moduleTemplate->assignMultiple([
             'engagement' => $this->buildEngagementViewModel($pageId, $days, $this->isEngagementEnabledForPage($pageId)),
@@ -377,13 +380,6 @@ class AnalyticsModuleController
     }
 
     /**
-     * The site's analytics.excludeDoktypes (default: folder, spacer, shortcut,
-     * mount point) - the same doktypes the TrackingMiddleware never records,
-     * so they must not show up in the rankings as pages with 0 pageviews.
-     *
-     * @return int[]
-     */
-    /**
      * Pages configured as error content ("errorHandler: Page") in any site.
      *
      * @return int[]
@@ -392,7 +388,13 @@ class AnalyticsModuleController
     {
         $errorPageIds = [];
         foreach ($this->siteFinder->getAllSites() as $site) {
-            foreach ($site->getConfiguration()['errorHandling'] ?? [] as $errorHandling) {
+            $configuration = $site->getConfiguration();
+            $errorHandlers = $configuration['errorHandling'] ?? [];
+            foreach ($configuration['languages'] ?? [] as $language) {
+                // Error handling can also be configured per language.
+                array_push($errorHandlers, ...($language['errorHandling'] ?? []));
+            }
+            foreach ($errorHandlers as $errorHandling) {
                 if (($errorHandling['errorHandler'] ?? '') === 'Page'
                     && preg_match('/^t3:\/\/page\?uid=(\d+)/', (string)($errorHandling['errorContentSource'] ?? ''), $match)
                 ) {
@@ -404,6 +406,13 @@ class AnalyticsModuleController
         return $errorPageIds;
     }
 
+    /**
+     * The site's analytics.excludeDoktypes (default: folder, spacer, shortcut,
+     * mount point) - the same doktypes the TrackingMiddleware never records,
+     * so they must not show up in the rankings as pages with 0 pageviews.
+     *
+     * @return int[]
+     */
     private function getExcludeDoktypes(int $pageId): array
     {
         try {
@@ -624,13 +633,13 @@ class AnalyticsModuleController
             (new \DateTimeImmutable('@' . ($previousFrom + $days * 86400)))->format('d.m.Y')
         );
 
-        $siteLabelResolver = new SiteLabelResolver($this->siteFinder);
+        $siteLabels = (new SiteLabelResolver($this->siteFinder))->getLabels(array_values(array_unique([...$accessibleSites, $site])));
         $siteOptions = [];
         if ($pageId === 0 && count($accessibleSites) > 1) {
             foreach ($accessibleSites as $identifier) {
                 $siteOptions[] = [
                     'identifier' => $identifier,
-                    'label' => $siteLabelResolver->getLabel($identifier),
+                    'label' => $siteLabels[$identifier] ?? $identifier,
                     'active' => $identifier === $site,
                     'url' => $buildUrl(['view' => 'events', 'days' => $days, 'site' => $identifier]),
                 ];
@@ -639,7 +648,7 @@ class AnalyticsModuleController
 
         $moduleTemplate->assignMultiple([
             'site' => $site,
-            'siteLabel' => $site !== '' ? $siteLabelResolver->getLabel($site) : '',
+            'siteLabel' => $siteLabels[$site] ?? $site,
             'days' => $days,
             'daysOptions' => array_map(
                 fn (int $option): array => [

@@ -23,11 +23,28 @@ class SiteLabelResolver
      */
     public function getLabel(string $siteIdentifier): string
     {
-        try {
-            return $this->labelOf($this->siteFinder->getSiteByIdentifier($siteIdentifier));
-        } catch (SiteNotFoundException) {
-            return $siteIdentifier;
+        return $this->getLabels([$siteIdentifier])[$siteIdentifier];
+    }
+
+    /**
+     * Labels for several sites shown together: sites that share a title get their
+     * identifier added ("Lumen Home (at)"), so the labels stay distinguishable.
+     *
+     * @param list<string> $siteIdentifiers
+     * @return array<string, string> identifier => label
+     */
+    public function getLabels(array $siteIdentifiers): array
+    {
+        $titles = [];
+        foreach ($siteIdentifiers as $identifier) {
+            try {
+                $titles[$identifier] = $this->labelOf($this->siteFinder->getSiteByIdentifier($identifier));
+            } catch (SiteNotFoundException) {
+                $titles[$identifier] = $identifier;
+            }
         }
+
+        return $this->disambiguate($titles);
     }
 
     /**
@@ -40,27 +57,48 @@ class SiteLabelResolver
      */
     public function labelPagesIfMixed(array $rows, string $pageIdKey = 'page_id'): array
     {
-        $labels = [];
+        $siteOfRow = [];
+        $titles = [];
         foreach ($rows as $index => $row) {
-            $labels[$index] = $this->labelForPage((int)($row[$pageIdKey] ?? 0));
+            $site = $this->siteOfPage((int)($row[$pageIdKey] ?? 0));
+            $siteOfRow[$index] = $site?->getIdentifier();
+            if ($site !== null) {
+                $titles[$site->getIdentifier()] = $this->labelOf($site);
+            }
         }
-        $mixed = count(array_unique(array_filter($labels, static fn (string $label): bool => $label !== ''))) > 1;
+        $labels = count($titles) > 1 ? $this->disambiguate($titles) : [];
         foreach ($rows as $index => $row) {
-            $rows[$index]['site'] = $mixed ? $labels[$index] : '';
+            $rows[$index]['site'] = $labels[$siteOfRow[$index] ?? ''] ?? '';
         }
 
         return $rows;
     }
 
-    private function labelForPage(int $pageId): string
+    /**
+     * @param array<string, string> $titles identifier => title
+     * @return array<string, string>
+     */
+    private function disambiguate(array $titles): array
+    {
+        $counts = array_count_values($titles);
+        foreach ($titles as $identifier => $title) {
+            if ($counts[$title] > 1 && $title !== $identifier) {
+                $titles[$identifier] = $title . ' (' . $identifier . ')';
+            }
+        }
+
+        return $titles;
+    }
+
+    private function siteOfPage(int $pageId): ?Site
     {
         if ($pageId <= 0) {
-            return '';
+            return null;
         }
         try {
-            return $this->labelOf($this->siteFinder->getSiteByPageId($pageId));
+            return $this->siteFinder->getSiteByPageId($pageId);
         } catch (SiteNotFoundException) {
-            return '';
+            return null;
         }
     }
 

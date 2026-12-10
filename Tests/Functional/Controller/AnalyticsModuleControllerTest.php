@@ -519,16 +519,20 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function lowTrafficListLeavesOutTheErrorPagesOfTheSite(): void
+    public function lowTrafficAndSubpageListsLeaveOutTheErrorPagesOfTheSite(): void
     {
         $this->setUpBackendUserAndLanguageService();
         $pool = $this->getConnectionPool();
-        foreach ([[8, 0, 'Root'], [20, 8, 'Normale Seite'], [21, 8, 'Seite nicht gefunden']] as [$uid, $pid, $title]) {
+        foreach ([[8, 0, 'Root'], [20, 8, 'Normale Seite'], [21, 8, 'Seite nicht gefunden'], [22, 8, 'Not found (EN)']] as [$uid, $pid, $title]) {
             $pool->getConnectionForTable('pages')->insert('pages', ['uid' => $uid, 'pid' => $pid, 'doktype' => 1, 'title' => $title, 'slug' => '/' . $uid]);
         }
         $site = new Site('test-site', 8, [
             'base' => 'https://example.com/',
             'errorHandling' => [['errorCode' => 404, 'errorHandler' => 'Page', 'errorContentSource' => 't3://page?uid=21']],
+            'languages' => [
+                ['languageId' => 0, 'title' => 'Deutsch', 'locale' => 'de_DE', 'base' => '/'],
+                ['languageId' => 1, 'title' => 'English', 'locale' => 'en_US', 'base' => '/en/', 'errorHandling' => [['errorCode' => 404, 'errorHandler' => 'Page', 'errorContentSource' => 't3://page?uid=22']]],
+            ],
         ]);
         $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn([$site]);
@@ -548,10 +552,14 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
             GeneralUtility::makeInstance(ComponentFactory::class)
         );
 
-        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams([]))->getBody();
+        $overview = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams([]))->getBody();
+        $subpages = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['id' => '8']))->getBody();
 
-        self::assertStringContainsString('Normale Seite', $body);
-        self::assertStringNotContainsString('Seite nicht gefunden', $body);
+        foreach ([$overview, $subpages] as $body) {
+            self::assertStringContainsString('Normale Seite', $body);
+            self::assertStringNotContainsString('Seite nicht gefunden', $body);
+            self::assertStringNotContainsString('Not found (EN)', $body);
+        }
     }
 
     #[Test]

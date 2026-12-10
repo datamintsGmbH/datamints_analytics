@@ -40,9 +40,10 @@ class PageRankingBuilder
 
     /**
      * @param array<int,int> $pageviewsByPageId
+     * @param bool $labelSites false for lists that cannot span sites
      * @return array<int, array{page_id: int, title: string, slug: string, pageviews: int, sharePercent: int}>
      */
-    public function build(array $pageviewsByPageId, bool $ascending = false, ?int $limit = null): array
+    public function build(array $pageviewsByPageId, bool $ascending = false, ?int $limit = null, bool $labelSites = true): array
     {
         if ($pageviewsByPageId === []) {
             return [];
@@ -77,7 +78,8 @@ class PageRankingBuilder
             ];
         }
 
-        return $this->labelSites($rows);
+        // Lists within one page's tree (subpages, next pages) never span sites: skip the per-row site lookup.
+        return $labelSites ? $this->labelSites($rows) : $rows;
     }
 
     /**

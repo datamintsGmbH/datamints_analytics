@@ -23,7 +23,8 @@ class AggregationTask extends AbstractTask
     private const FINAL_AFTER_SECONDS = 5 * 3600;
 
     /**
-     * Raise this when a release adds or changes a summary statistic: the next run then
+     * Raise this when a release adds a summary statistic or changes how one is calculated
+     * (also for bug fixes in rebuildDay(), otherwise final days keep the old values): the next run then
      * rebuilds every day for which raw data still exists, as before the first run.
      */
     private const AGGREGATION_VERSION = 1;

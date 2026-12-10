@@ -53,6 +53,7 @@ class SiteLabelResolverTest extends TestCase
         $sites = [
             'main' => new Site('main', 1, ['base' => 'https://main.example/', 'languages' => [['languageId' => 0, 'title' => 'Deutsch', 'locale' => 'de_DE', 'base' => '/', 'websiteTitle' => 'Lumen Home']]]),
             'pro' => new Site('pro', 2, ['base' => 'https://pro.example/', 'websiteTitle' => 'Lumen Pro', 'languages' => [['languageId' => 0, 'title' => 'Deutsch', 'locale' => 'de_DE', 'base' => '/']]]),
+            'at' => new Site('at', 4, ['base' => 'https://at.example/', 'websiteTitle' => 'Lumen Home', 'languages' => [['languageId' => 0, 'title' => 'Deutsch', 'locale' => 'de_AT', 'base' => '/']]]),
             'untitled' => new Site('untitled', 3, ['base' => 'https://untitled.example/', 'languages' => [['languageId' => 0, 'title' => 'Deutsch', 'locale' => 'de_DE', 'base' => '/']]]),
         ];
         $siteFinder = $this->createStub(SiteFinder::class);
@@ -60,6 +61,7 @@ class SiteLabelResolverTest extends TestCase
             return match (true) {
                 $pageId >= 10 && $pageId < 20 => $sites['main'],
                 $pageId >= 20 && $pageId < 30 => $sites['pro'],
+                $pageId >= 40 && $pageId < 50 => $sites['at'],
                 default => throw new SiteNotFoundException('none', 1),
             };
         });
@@ -68,5 +70,22 @@ class SiteLabelResolverTest extends TestCase
         });
 
         return new SiteLabelResolver($siteFinder);
+    }
+
+    #[Test]
+    public function sitesWithTheSameTitleAreToldApartByTheirIdentifier(): void
+    {
+        $rows = $this->createSubject()->labelPagesIfMixed([['page_id' => 10], ['page_id' => 40]]);
+
+        self::assertSame(['Lumen Home (main)', 'Lumen Home (at)'], array_column($rows, 'site'));
+    }
+
+    #[Test]
+    public function getLabelsAddsTheIdentifierOnlyToCollidingTitles(): void
+    {
+        self::assertSame(
+            ['main' => 'Lumen Home (main)', 'pro' => 'Lumen Pro', 'at' => 'Lumen Home (at)'],
+            $this->createSubject()->getLabels(['main', 'pro', 'at'])
+        );
     }
 }

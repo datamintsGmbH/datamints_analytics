@@ -113,4 +113,16 @@ class PageRankingBuilderTest extends TestCase
         self::assertSame(['Site 5', 'Site 8'], array_column($subject->build([5 => 40, 8 => 10]), 'site'));
         self::assertSame(['Site 5'], array_column($subject->buildGrowthRanking([5 => 20], [5 => 40], 10), 'site'));
     }
+
+    #[Test]
+    public function buildSkipsSiteLabelsForListsWithinOneSite(): void
+    {
+        $pageRepository = $this->createStub(PageRepository::class);
+        $pageRepository->method('getTitleAndSlug')->willReturn(['title' => 'Kontakt', 'slug' => '/kontakt']);
+        $siteLabelResolver = $this->createMock(SiteLabelResolver::class);
+        $siteLabelResolver->expects(self::never())->method('labelPagesIfMixed');
+        $subject = new PageRankingBuilder($pageRepository, $siteLabelResolver);
+
+        self::assertSame([5], array_column($subject->build([5 => 40], false, null, false), 'page_id'));
+    }
 }

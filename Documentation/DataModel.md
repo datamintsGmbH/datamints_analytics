@@ -16,13 +16,15 @@ every site:
    retried on the next run.
 2. For each of these days it deletes the summary rows and rebuilds them from
    `tx_analytics_event`. Running it several times is safe and never counts twice.
+3. It deletes expired raw data and `tx_analytics_visitor_seen` entries (see
+   [Privacy](Privacy.md#deletion)).
 
 The first run after installing or after an update that adds a statistic processes **all** days for
 which raw data still exists, so a new statistic is calculated for the whole retention period;
 older days stay empty. To force this manually, delete the `datamints_analytics` entries from
-`sys_registry`.
-3. It deletes expired raw data and `tx_analytics_visitor_seen` entries (see
-   [Privacy](Privacy.md#deletion)).
+`sys_registry` - also after deleting summary rows by hand or after copying the analytics tables to
+another database without (or with a different) `sys_registry`: days the task already considers done
+are otherwise not rebuilt.
 
 If a day or a site fails (e.g. a database error), the task logs the error and continues with the
 next day and site. Expired raw data is deleted for every site in any case. The task then reports
