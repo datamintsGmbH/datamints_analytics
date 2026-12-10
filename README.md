@@ -53,8 +53,15 @@ tracking, and all data stays in your own TYPO3 database.
   bounces and custom events from `data-analytics-event` attributes, measured only after consent
   with a small cookieless script ([Configuration](Documentation/Configuration.md#engagement-and-events),
   [Privacy](Documentation/Privacy.md#optional-engagement-and-event-tracking)).
-- **Fits into the backend**: dashboard widgets, a KPI header with trends and "page changed"
-  markers above the page module, and full dark mode support.
+- **Fits into the backend**: a KPI header above the page module (page views, visitors, bounce
+  rate and active time for 7 or 30 days, with trends and markers for the days the page was
+  changed), dashboard widgets and full dark mode support.
+- **Multi-site ready**: tracking, engagement and Search Console are configured per site. Editors
+  only see the sites in their web mounts, and lists that combine several sites (yearly report,
+  dashboard) show which site a page belongs to.
+- **Built for large sites**: measured with one year of data for 2,000 pages, every backend view
+  loads in under a second. The daily aggregation only processes the last one or two days
+  instead of the whole retention period ([Aggregation](Documentation/DataModel.md#aggregation)).
 
 ## Screenshots
 
@@ -138,7 +145,7 @@ Details, including the installation from the TER: [Installation](Documentation/I
 | [Backend](Documentation/Backend.md) | Analytics module incl. engagement section and events view, yearly report, page module, dashboard widgets |
 | [Google Search Console](Documentation/SearchConsole.md) | Step-by-step connection via service account, backfill, troubleshooting |
 | [Privacy](Documentation/Privacy.md) | What is stored and what is not, visitor hashes, engagement tracking and consent, data deletion |
-| [Aggregation & data model](Documentation/DataModel.md) | How raw hits become statistics, database tables |
+| [Aggregation & data model](Documentation/DataModel.md) | How raw hits become statistics (incremental, per site), database tables |
 | [Extending](Documentation/Extending.md) | Own record titles for RouteEnhancer detail pages, events and own modules for the engagement script |
 | [Development](Documentation/Development.md) | Test data, running the tests (PHP and JavaScript), notes on the TYPO3 14 migration |
 
