@@ -518,6 +518,42 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertMatchesRegularExpression('/dropdown-item[^>]*>Titel site-a</', $body);
     }
 
+    #[Test]
+    public function lowTrafficListLeavesOutTheErrorPagesOfTheSite(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $pool = $this->getConnectionPool();
+        foreach ([[8, 0, 'Root'], [20, 8, 'Normale Seite'], [21, 8, 'Seite nicht gefunden']] as [$uid, $pid, $title]) {
+            $pool->getConnectionForTable('pages')->insert('pages', ['uid' => $uid, 'pid' => $pid, 'doktype' => 1, 'title' => $title, 'slug' => '/' . $uid]);
+        }
+        $site = new Site('test-site', 8, [
+            'base' => 'https://example.com/',
+            'errorHandling' => [['errorCode' => 404, 'errorHandler' => 'Page', 'errorContentSource' => 't3://page?uid=21']],
+        ]);
+        $siteFinder = $this->createStub(SiteFinder::class);
+        $siteFinder->method('getAllSites')->willReturn([$site]);
+        $siteFinder->method('getSiteByPageId')->willReturn($site);
+        $pageRepository = GeneralUtility::makeInstance(PageRepository::class);
+        $subject = new AnalyticsModuleController(
+            GeneralUtility::makeInstance(ModuleTemplateFactory::class),
+            GeneralUtility::makeInstance(SummaryRepository::class),
+            GeneralUtility::makeInstance(ContentContextResolverRegistry::class),
+            GeneralUtility::makeInstance(PageRenderer::class),
+            $pageRepository,
+            new PageRankingBuilder($pageRepository),
+            new AccessibleSiteResolver($siteFinder),
+            $siteFinder,
+            GeneralUtility::makeInstance(UriBuilder::class),
+            new PeakDetector(),
+            GeneralUtility::makeInstance(ComponentFactory::class)
+        );
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams([]))->getBody();
+
+        self::assertStringContainsString('Normale Seite', $body);
+        self::assertStringNotContainsString('Seite nicht gefunden', $body);
+    }
+
     private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController
     {
         $siteObjects = [];

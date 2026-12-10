@@ -141,7 +141,8 @@ class AnalyticsModuleController
                     $this->pageRepository->getAllContentPageIds($rootPageId, $this->getExcludeDoktypes($rootPageId))
                 );
             }
-            $contentPageIds = array_values(array_unique($contentPageIds));
+            // Error pages (e.g. 404) are reached by errors, not by navigation - not a candidate for clean-up.
+            $contentPageIds = array_values(array_diff(array_unique($contentPageIds), $this->getErrorPageIds()));
 
             // array union (not array_merge, which renumbers integer keys): real
             // pageview counts take precedence, pages with no traffic default to 0.
@@ -382,6 +383,27 @@ class AnalyticsModuleController
      *
      * @return int[]
      */
+    /**
+     * Pages configured as error content ("errorHandler: Page") in any site.
+     *
+     * @return int[]
+     */
+    private function getErrorPageIds(): array
+    {
+        $errorPageIds = [];
+        foreach ($this->siteFinder->getAllSites() as $site) {
+            foreach ($site->getConfiguration()['errorHandling'] ?? [] as $errorHandling) {
+                if (($errorHandling['errorHandler'] ?? '') === 'Page'
+                    && preg_match('/^t3:\/\/page\?uid=(\d+)/', (string)($errorHandling['errorContentSource'] ?? ''), $match)
+                ) {
+                    $errorPageIds[] = (int)$match[1];
+                }
+            }
+        }
+
+        return $errorPageIds;
+    }
+
     private function getExcludeDoktypes(int $pageId): array
     {
         try {

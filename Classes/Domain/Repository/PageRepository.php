@@ -67,7 +67,11 @@ class PageRepository
             ->where(
                 $queryBuilder->expr()->eq('pid', $queryBuilder->createNamedParameter($parentPageId, Connection::PARAM_INT)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0)
+                $queryBuilder->expr()->eq('hidden', 0),
+                // Tracking stores the default-language uid; translations and workspace
+                // versions never have pageviews of their own.
+                $queryBuilder->expr()->eq('sys_language_uid', 0),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0)
             );
         if ($excludeDoktypes !== []) {
             $queryBuilder->andWhere(
@@ -145,7 +149,11 @@ class PageRepository
             ->where(
                 $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pageIds, Connection::PARAM_INT_ARRAY)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0)
+                $queryBuilder->expr()->eq('hidden', 0),
+                // Tracking stores the default-language uid; translations and workspace
+                // versions never have pageviews of their own.
+                $queryBuilder->expr()->eq('sys_language_uid', 0),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0)
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -180,7 +188,11 @@ class PageRepository
             ->where(
                 $queryBuilder->expr()->in('pid', $queryBuilder->createNamedParameter($parentPageIds, Connection::PARAM_INT_ARRAY)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0)
+                $queryBuilder->expr()->eq('hidden', 0),
+                // Tracking stores the default-language uid; translations and workspace
+                // versions never have pageviews of their own.
+                $queryBuilder->expr()->eq('sys_language_uid', 0),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0)
             )
             ->executeQuery()
             ->fetchFirstColumn();

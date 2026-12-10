@@ -171,4 +171,24 @@ class PageRepositoryTest extends FunctionalTestCase
 
         self::assertSame([1, 3], $result);
     }
+
+    #[Test]
+    public function childAndContentPageIdsLeaveOutTranslationsAndWorkspaceVersions(): void
+    {
+        // Tracking stores the default-language uid (language in language_uid), so page
+        // translations never have their own pageviews and must not appear as pages without traffic.
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', ['uid' => 1, 'pid' => 0, 'doktype' => 1, 'title' => 'Root', 'sorting' => 0]);
+        $connection->insert('pages', ['uid' => 2, 'pid' => 1, 'doktype' => 1, 'title' => 'Seite', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 3, 'pid' => 1, 'doktype' => 1, 'title' => 'Page', 'sys_language_uid' => 1, 'l10n_parent' => 2, 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 4, 'pid' => 1, 'doktype' => 1, 'title' => 'Draft', 't3ver_wsid' => 1, 'sorting' => 20]);
+        $connection->insert('pages', ['uid' => 5, 'pid' => 0, 'doktype' => 1, 'title' => 'Root EN', 'sys_language_uid' => 1, 'l10n_parent' => 1, 'sorting' => 0]);
+
+        $subject = new PageRepository();
+        $contentPageIds = $subject->getAllContentPageIds(1);
+        sort($contentPageIds);
+
+        self::assertSame([2], $subject->getChildPageIds(1));
+        self::assertSame([1, 2], $contentPageIds);
+    }
 }
