@@ -12,7 +12,9 @@ use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use Datamints\Analytics\Service\SiteLabelResolver;
 use Datamints\Analytics\Service\PeakDetector;
+use Datamints\Analytics\Service\TrendBuilder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
@@ -28,6 +30,9 @@ class AnalyticsModuleController
 {
     /** Selectable periods (days) of the overview. */
     private const DAYS_OPTIONS = [7, 30, 90, 365];
+
+    /** Pages listed for one custom event - an event can occur on every page of a site. */
+    private const EVENT_PAGES_LIMIT = 50;
 
     /**
      * @var ModuleTemplateFactory
@@ -81,6 +86,8 @@ class AnalyticsModuleController
 
     private ComponentFactory $componentFactory;
 
+    private TrendBuilder $trendBuilder;
+
     public function __construct(
         ModuleTemplateFactory $moduleTemplateFactory,
         SummaryRepository $summaryRepository,
@@ -92,7 +99,8 @@ class AnalyticsModuleController
         SiteFinder $siteFinder,
         UriBuilder $uriBuilder,
         PeakDetector $peakDetector,
-        ComponentFactory $componentFactory
+        ComponentFactory $componentFactory,
+        ?TrendBuilder $trendBuilder = null
     ) {
         $this->moduleTemplateFactory = $moduleTemplateFactory;
         $this->summaryRepository = $summaryRepository;
@@ -105,6 +113,7 @@ class AnalyticsModuleController
         $this->uriBuilder = $uriBuilder;
         $this->peakDetector = $peakDetector;
         $this->componentFactory = $componentFactory;
+        $this->trendBuilder = $trendBuilder ?? new TrendBuilder();
     }
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
@@ -132,7 +141,8 @@ class AnalyticsModuleController
                     $this->pageRepository->getAllContentPageIds($rootPageId, $this->getExcludeDoktypes($rootPageId))
                 );
             }
-            $contentPageIds = array_values(array_unique($contentPageIds));
+            // Error pages (e.g. 404) are reached by errors, not by navigation - not a candidate for clean-up.
+            $contentPageIds = array_values(array_diff(array_unique($contentPageIds), $this->getErrorPageIds()));
 
             // array union (not array_merge, which renumbers integer keys): real
             // pageview counts take precedence, pages with no traffic default to 0.
@@ -177,13 +187,16 @@ class AnalyticsModuleController
         $searchConsoleSummary = $this->summaryRepository->getSearchConsoleSummaryForPage($pageId, $days);
         $topSearchQueries = $this->summaryRepository->getTopSearchQueriesForPage($pageId, $days, 10);
 
-        $childPageIds = $this->pageRepository->getChildPageIds($pageId, $this->getExcludeDoktypes($pageId));
+        $childPageIds = array_values(array_diff(
+            $this->pageRepository->getChildPageIds($pageId, $this->getExcludeDoktypes($pageId)),
+            $this->getErrorPageIds()
+        ));
         // array union (not array_merge, which renumbers integer keys): real
         // pageview counts take precedence, missing child pages default to 0.
         $pageviewsByChildPageId = $this->summaryRepository->getPageviewsForPageIds($childPageIds, $days)
             + array_fill_keys($childPageIds, 0);
-        $subpages = $this->pageRankingBuilder->build($pageviewsByChildPageId);
-        $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10);
+        $subpages = $this->pageRankingBuilder->build($pageviewsByChildPageId, false, null, false);
+        $nextPages = $this->pageRankingBuilder->build($this->summaryRepository->getNextPageHitsForPage($pageId, $days), false, 10, false);
 
         $moduleTemplate->assignMultiple([
             'engagement' => $this->buildEngagementViewModel($pageId, $days, $this->isEngagementEnabledForPage($pageId)),
@@ -222,12 +235,12 @@ class AnalyticsModuleController
             ],
             'bounceStats' => $bounceStats,
             'trends' => [
-                'pageviews' => $this->buildTrend(array_sum(array_column($rows, 'pageviews')), $previousKpis['pageviews']),
-                'uniqueVisitors' => $this->buildTrend(array_sum(array_column($rows, 'unique_visitors')), $previousKpis['unique_visitors']),
-                'sessions' => $this->buildTrend($bounceStats['sessions'], $previousKpis['sessions']),
+                'pageviews' => $this->trendBuilder->relative(array_sum(array_column($rows, 'pageviews')), $previousKpis['pageviews']),
+                'uniqueVisitors' => $this->trendBuilder->relative(array_sum(array_column($rows, 'unique_visitors')), $previousKpis['unique_visitors']),
+                'sessions' => $this->trendBuilder->relative($bounceStats['sessions'], $previousKpis['sessions']),
                 // Fewer bounces are better, and a rate is compared in percentage points.
                 'bounceRate' => $previousKpis['sessions'] > 0 && $bounceStats['sessions'] > 0
-                    ? $this->buildRateTrend($bounceStats['rate'], $previousKpis['rate'], false)
+                    ? $this->trendBuilder->points($bounceStats['rate'], $previousKpis['rate'], false)
                     : null,
             ],
             'previousKpis' => $previousKpis,
@@ -270,9 +283,9 @@ class AnalyticsModuleController
         $currentRates = $rates($current);
         $previousRates = $rates($previous);
         $rateTrend = fn (string $key, bool $higherIsBetter): ?array => $currentRates[$key] !== null && $previousRates[$key] !== null
-            ? $this->buildRateTrend($currentRates[$key], $previousRates[$key], $higherIsBetter)
+            ? $this->trendBuilder->points($currentRates[$key], $previousRates[$key], $higherIsBetter)
             : null;
-        $trendOfNullable = fn (?int $current, ?int $previous): ?array => $this->trendOfNullable($current, $previous);
+        $trendOfNullable = fn (?int $current, ?int $previous): ?array => $this->trendBuilder->relativeOfNullable($current, $previous);
         $percentLabel = fn (?float $value): string => $this->percentLabel($value);
 
         $events = array_map(
@@ -326,14 +339,6 @@ class AnalyticsModuleController
     }
 
     /**
-     * @return array{label: string, direction: string, sentiment: string}|null
-     */
-    private function trendOfNullable(?int $current, ?int $previous): ?array
-    {
-        return $current !== null && $previous !== null ? $this->buildTrend($current, $previous) : null;
-    }
-
-    /**
      * @return string m:ss, or an en dash without a value
      */
     private function formatDuration(?int $milliseconds): string
@@ -372,6 +377,33 @@ class AnalyticsModuleController
         }
 
         return $labeled;
+    }
+
+    /**
+     * Pages configured as error content ("errorHandler: Page") in any site.
+     *
+     * @return int[]
+     */
+    private function getErrorPageIds(): array
+    {
+        $errorPageIds = [];
+        foreach ($this->siteFinder->getAllSites() as $site) {
+            $configuration = $site->getConfiguration();
+            $errorHandlers = $configuration['errorHandling'] ?? [];
+            foreach ($configuration['languages'] ?? [] as $language) {
+                // Error handling can also be configured per language.
+                array_push($errorHandlers, ...($language['errorHandling'] ?? []));
+            }
+            foreach ($errorHandlers as $errorHandling) {
+                if (($errorHandling['errorHandler'] ?? '') === 'Page'
+                    && preg_match('/^t3:\/\/page\?uid=(\d+)/', (string)($errorHandling['errorContentSource'] ?? ''), $match)
+                ) {
+                    $errorPageIds[] = (int)$match[1];
+                }
+            }
+        }
+
+        return $errorPageIds;
     }
 
     /**
@@ -436,54 +468,6 @@ class AnalyticsModuleController
             $menu->addMenuItem($menuItem);
         }
         $menuRegistry->addMenu($menu);
-    }
-
-    /**
-     * Relative change of a count against the previous period, e.g. "+7 %".
-     * Null when there is nothing to compare against (previous period empty).
-     *
-     * @return array{label: string, direction: string, sentiment: string}|null
-     */
-    private function buildTrend(int $current, int $previous, bool $higherIsBetter = true): ?array
-    {
-        if ($previous <= 0) {
-            return null;
-        }
-        $change = (int)round(($current - $previous) / $previous * 100);
-
-        return $this->trend($change, sprintf('%+d %%', $change), $higherIsBetter);
-    }
-
-    /**
-     * Change of a percentage value in percentage points, e.g. "-2,3 Pp.".
-     *
-     * @return array{label: string, direction: string, sentiment: string}
-     */
-    private function buildRateTrend(float $current, float $previous, bool $higherIsBetter): array
-    {
-        $change = round($current - $previous, 1);
-        $label = ($change > 0 ? '+' : ($change < 0 ? '−' : '±')) . number_format(abs($change), 1, ',', '.') . ' Pp.';
-
-        return $this->trend($change, $label, $higherIsBetter);
-    }
-
-    /**
-     * @return array{label: string, direction: string, sentiment: string}
-     */
-    private function trend(float $change, string $label, bool $higherIsBetter): array
-    {
-        if ($change == 0) {
-            return ['label' => str_replace(['+0', '-0'], '±0', $label), 'direction' => 'flat', 'sentiment' => 'neutral'];
-        }
-        $up = $change > 0;
-        // Use a real minus sign for the relative labels as well.
-        $label = str_replace('-', '−', $label);
-
-        return [
-            'label' => $label,
-            'direction' => $up ? 'up' : 'down',
-            'sentiment' => $up === $higherIsBetter ? 'positive' : 'negative',
-        ];
     }
 
     private function addModuleAssets(bool $withCharts): void
@@ -590,7 +574,7 @@ class AnalyticsModuleController
                 'name' => $row['name'],
                 'hits' => $row['hits'],
                 'unique_visitors' => $row['unique_visitors'],
-                'trend' => $this->trendOfNullable($row['hits'], $previousRow['hits'] ?? null),
+                'trend' => $this->trendBuilder->relativeOfNullable($row['hits'], $previousRow['hits'] ?? null),
                 'previousHits' => $previousRow['hits'] ?? 0,
                 'selected' => $selectedEvent === [$category, $row['name']],
                 'url' => $buildUrl($baseArguments + ['event' => $key]),
@@ -598,7 +582,7 @@ class AnalyticsModuleController
         }
         uasort($categories, static fn (array $a, array $b): int => [$b['hits'], $a['name']] <=> [$a['hits'], $b['name']]);
         foreach ($categories as $category => &$categoryRow) {
-            $categoryRow['trend'] = $this->trendOfNullable($categoryRow['hits'], $previousByCategory[$category] ?? null);
+            $categoryRow['trend'] = $this->trendBuilder->relativeOfNullable($categoryRow['hits'], $previousByCategory[$category] ?? null);
             $categoryRow['previousHits'] = $previousByCategory[$category] ?? 0;
             $categoryRow['open'] = array_filter($categoryRow['events'], static fn (array $event): bool => $event['selected']) !== [];
         }
@@ -622,7 +606,11 @@ class AnalyticsModuleController
 
         $pageRanking = null;
         if ($selectedEvent !== null && $site !== '') {
+            // One more than shown, to know whether there are further pages.
+            $eventPages = $this->summaryRepository->getPagesForCustomEvent($site, $selectedEvent[0], $selectedEvent[1], $days, self::EVENT_PAGES_LIMIT + 1);
             $pageRanking = [
+                'limit' => self::EVENT_PAGES_LIMIT,
+                'hasMore' => count($eventPages) > self::EVENT_PAGES_LIMIT,
                 'category' => $selectedEvent[0],
                 'name' => $selectedEvent[1],
                 'pages' => array_map(
@@ -633,7 +621,7 @@ class AnalyticsModuleController
                         'shareLabel' => $this->percentLabel($row['share'] === null ? null : $row['share'] * 100),
                         'url' => $buildUrl(['id' => $row['page_id'], 'view' => 'overview', 'days' => $days]),
                     ],
-                    $this->summaryRepository->getPagesForCustomEvent($site, $selectedEvent[0], $selectedEvent[1], $days)
+                    array_slice($eventPages, 0, self::EVENT_PAGES_LIMIT)
                 ),
             ];
         }
@@ -645,11 +633,13 @@ class AnalyticsModuleController
             (new \DateTimeImmutable('@' . ($previousFrom + $days * 86400)))->format('d.m.Y')
         );
 
+        $siteLabels = (new SiteLabelResolver($this->siteFinder))->getLabels(array_values(array_unique([...$accessibleSites, $site])));
         $siteOptions = [];
         if ($pageId === 0 && count($accessibleSites) > 1) {
             foreach ($accessibleSites as $identifier) {
                 $siteOptions[] = [
                     'identifier' => $identifier,
+                    'label' => $siteLabels[$identifier] ?? $identifier,
                     'active' => $identifier === $site,
                     'url' => $buildUrl(['view' => 'events', 'days' => $days, 'site' => $identifier]),
                 ];
@@ -658,6 +648,7 @@ class AnalyticsModuleController
 
         $moduleTemplate->assignMultiple([
             'site' => $site,
+            'siteLabel' => $siteLabels[$site] ?? $site,
             'days' => $days,
             'daysOptions' => array_map(
                 fn (int $option): array => [
@@ -670,11 +661,11 @@ class AnalyticsModuleController
             'siteOptions' => $siteOptions,
             'hasData' => $current !== [],
             'totalHits' => $totalHits,
-            'totalHitsTrend' => $this->buildTrend($totalHits, $previousTotalHits),
+            'totalHitsTrend' => $this->trendBuilder->relative($totalHits, $previousTotalHits),
             'previousTotalHits' => $previousTotalHits,
             'visitorShareLabel' => $this->percentLabel($visitorShare),
             'visitorShareTrend' => $visitorShare !== null && $visitorSharePrevious !== null
-                ? $this->buildRateTrend($visitorShare, $visitorSharePrevious, true)
+                ? $this->trendBuilder->points($visitorShare, $visitorSharePrevious, true)
                 : null,
             'previousVisitorShareLabel' => $this->percentLabel($visitorSharePrevious),
             'topCategories' => $topCategories,
@@ -779,6 +770,12 @@ class AnalyticsModuleController
 
             $firstHalf = $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $fromDay, $midDay - 86400);
             $secondHalf = $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $midDay, $toDay);
+            // The two halves cover the whole year: summing them saves a third pass over all
+            // pages of the year (the most expensive query of the report on large sites).
+            $wholeYear = $firstHalf;
+            foreach ($secondHalf as $pageId => $pageviews) {
+                $wholeYear[$pageId] = ($wholeYear[$pageId] ?? 0) + $pageviews;
+            }
 
             $peaks = [];
             foreach ($this->peakDetector->findPeaks($dailySeries) as $date => $pageviews) {
@@ -795,11 +792,7 @@ class AnalyticsModuleController
                 'totalPageviews' => array_sum($dailySeries),
                 'totalUniqueVisitors' => $this->summaryRepository->getTotalUniqueVisitorsForRange($siteIdentifiers, $fromDay, $toDay),
                 'dailySeries' => $dailySeries,
-                'topPages' => $this->pageRankingBuilder->build(
-                    $this->summaryRepository->getPageviewsByPageForRange($siteIdentifiers, $fromDay, $toDay),
-                    false,
-                    10
-                ),
+                'topPages' => $this->pageRankingBuilder->build($wholeYear, false, 10),
                 'growthRanking' => $this->pageRankingBuilder->buildGrowthRanking($firstHalf, $secondHalf, 10),
                 'peaks' => $peaks,
             ];

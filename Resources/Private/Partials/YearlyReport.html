@@ -82,7 +82,7 @@
                                         <tbody>
                                             <f:for each="{growthRanking}" as="row">
                                                 <tr>
-                                                    <td>{row.title}</td>
+                                                    <td>{row.title}<f:if condition="{row.site}"><br><small class="text-variant">{row.site}</small></f:if></td>
                                                     <td class="analytics-number"><f:format.number decimals="0" thousandsSeparator=".">{row.pageviews}</f:format.number></td>
                                                     <td class="analytics-number">{row.growthLabel}</td>
                                                 </tr>

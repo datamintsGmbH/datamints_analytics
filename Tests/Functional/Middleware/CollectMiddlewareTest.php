@@ -110,7 +110,8 @@ class CollectMiddlewareTest extends FunctionalTestCase
 
     private function insertEvent(int $time, ?string $hash = null): int
     {
-        $hash ??= $this->get(VisitorHashService::class)->hash(self::IP, self::UA, 'main', new \DateTimeImmutable('@' . $time));
+        // Like TrackingMiddleware: the daily salt follows the server timezone.
+        $hash ??= $this->get(VisitorHashService::class)->hash(self::IP, self::UA, 'main', $this->localTime($time));
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
         $connection->insert('tx_analytics_event', [
             'request_time' => $time,
@@ -121,6 +122,11 @@ class CollectMiddlewareTest extends FunctionalTestCase
             'is_bot' => 0,
         ]);
         return (int)$connection->lastInsertId();
+    }
+
+    private function localTime(int $timestamp): \DateTimeImmutable
+    {
+        return (new \DateTimeImmutable('@' . $timestamp))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
     }
 
     private function row(int $uid): array
@@ -231,7 +237,8 @@ class CollectMiddlewareTest extends FunctionalTestCase
     #[Test]
     public function matchesPageviewAcrossMidnight(): void
     {
-        $midnight = intdiv(self::T, 86400) * 86400 + 86400;
+        // Midnight of the server timezone, where the visitor hash changes its daily salt.
+        $midnight = $this->localTime(self::T)->modify('tomorrow')->getTimestamp();
         $uid = $this->insertEvent($midnight - 10);
         $this->process($this->request($this->beacon(['d' => 30000])), $this->subject($midnight + 20));
         self::assertSame(5000, (int)$this->row($uid)['engaged_ms']);

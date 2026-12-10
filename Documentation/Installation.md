@@ -40,6 +40,12 @@ or *Admin Tools > Maintenance > Analyze Database Structure*.
 > `max_scroll`, `beacon_matched` and the index `match_lookup` to `tx_analytics_event`, the largest
 > table of the extension. On large installations run it in a maintenance window.
 
+> **Upgrade note (indexes):** the database compare adds indexes to the summary and Search Console
+> tables, so that the backend stays fast with a lot of data (measured with one year of data for
+> 2,000 pages: page views in the module 0.1 s instead of up to 5 s, dashboard 0.2 s instead of
+> 4 s). The backend works without them, but slowly on large sites. Adding them to tables with
+> millions of rows takes up to a few minutes.
+
 ## 3. Enable tracking per site
 
 Tracking is **off by default** for every site. Enable it in `config/sites/<site>/config.yaml`:

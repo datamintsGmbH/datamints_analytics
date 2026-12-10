@@ -171,4 +171,46 @@ class PageRepositoryTest extends FunctionalTestCase
 
         self::assertSame([1, 3], $result);
     }
+
+    #[Test]
+    public function childAndContentPageIdsLeaveOutTranslationsAndWorkspaceVersions(): void
+    {
+        // Tracking stores the default-language uid (language in language_uid), so page
+        // translations never have their own pageviews and must not appear as pages without traffic.
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', ['uid' => 1, 'pid' => 0, 'doktype' => 1, 'title' => 'Root', 'sorting' => 0]);
+        $connection->insert('pages', ['uid' => 2, 'pid' => 1, 'doktype' => 1, 'title' => 'Seite', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 3, 'pid' => 1, 'doktype' => 1, 'title' => 'Page', 'sys_language_uid' => 1, 'l10n_parent' => 2, 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 4, 'pid' => 1, 'doktype' => 1, 'title' => 'Draft', 't3ver_wsid' => 1, 'sorting' => 20]);
+        $connection->insert('pages', ['uid' => 5, 'pid' => 0, 'doktype' => 1, 'title' => 'Root EN', 'sys_language_uid' => 1, 'l10n_parent' => 1, 'sorting' => 0]);
+
+        $subject = new PageRepository();
+        $contentPageIds = $subject->getAllContentPageIds(1);
+        sort($contentPageIds);
+
+        self::assertSame([2], $subject->getChildPageIds(1));
+        self::assertSame([1, 2], $contentPageIds);
+    }
+
+    #[Test]
+    public function getChildPageIdsShowsThePagesInsideFoldersInPageTreeOrder(): void
+    {
+        // Common layout (e.g. the datamints template): navigation folders directly below the root.
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
+        $connection->insert('pages', ['uid' => 1, 'pid' => 0, 'doktype' => 1, 'title' => 'Root', 'sorting' => 0]);
+        $connection->insert('pages', ['uid' => 2, 'pid' => 1, 'doktype' => 254, 'title' => 'Hauptmenü', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 3, 'pid' => 2, 'doktype' => 1, 'title' => 'Produkte', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 4, 'pid' => 3, 'doktype' => 1, 'title' => 'Thermostat (grandchild)', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 5, 'pid' => 2, 'doktype' => 1, 'title' => 'Services', 'sorting' => 20]);
+        $connection->insert('pages', ['uid' => 6, 'pid' => 1, 'doktype' => 1, 'title' => 'Kontakt', 'sorting' => 20]);
+        $connection->insert('pages', ['uid' => 7, 'pid' => 1, 'doktype' => 254, 'title' => 'Footer', 'sorting' => 30]);
+        $connection->insert('pages', ['uid' => 8, 'pid' => 7, 'doktype' => 254, 'title' => 'Rechtliches', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 9, 'pid' => 8, 'doktype' => 1, 'title' => 'Impressum', 'sorting' => 10]);
+        $connection->insert('pages', ['uid' => 10, 'pid' => 1, 'doktype' => 199, 'title' => 'Spacer', 'sorting' => 40]);
+        $connection->insert('pages', ['uid' => 11, 'pid' => 2, 'doktype' => 1, 'title' => 'Hidden', 'hidden' => 1, 'sorting' => 30]);
+
+        $subject = new PageRepository();
+
+        self::assertSame([3, 5, 6, 9], $subject->getChildPageIds(1));
+    }
 }

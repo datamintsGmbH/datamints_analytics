@@ -21,16 +21,29 @@ class PageRankingBuilder
      */
     private $pageRepository;
 
-    public function __construct(PageRepository $pageRepository)
+    public function __construct(PageRepository $pageRepository, private readonly ?SiteLabelResolver $siteLabelResolver = null)
     {
         $this->pageRepository = $pageRepository;
     }
 
     /**
+     * With a SiteLabelResolver (always in the DI container) every row gets a "site"
+     * label, non-empty only if the list spans several sites.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function labelSites(array $rows): array
+    {
+        return $this->siteLabelResolver?->labelPagesIfMixed($rows) ?? $rows;
+    }
+
+    /**
      * @param array<int,int> $pageviewsByPageId
+     * @param bool $labelSites false for lists that cannot span sites
      * @return array<int, array{page_id: int, title: string, slug: string, pageviews: int, sharePercent: int}>
      */
-    public function build(array $pageviewsByPageId, bool $ascending = false, ?int $limit = null): array
+    public function build(array $pageviewsByPageId, bool $ascending = false, ?int $limit = null, bool $labelSites = true): array
     {
         if ($pageviewsByPageId === []) {
             return [];
@@ -65,7 +78,8 @@ class PageRankingBuilder
             ];
         }
 
-        return $rows;
+        // Lists within one page's tree (subpages, next pages) never span sites: skip the per-row site lookup.
+        return $labelSites ? $this->labelSites($rows) : $rows;
     }
 
     /**
@@ -118,7 +132,7 @@ class PageRankingBuilder
 
         $combined = array_slice(array_merge($withPercent, $neu), 0, $limit);
 
-        return array_map(
+        return $this->labelSites(array_map(
             function (array $row): array {
                 $titleAndSlug = $this->pageRepository->getTitleAndSlug($row['page_id']);
 
@@ -132,6 +146,6 @@ class PageRankingBuilder
                 ];
             },
             $combined
-        );
+        ));
     }
 }

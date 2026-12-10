@@ -8,6 +8,7 @@ use Datamints\Analytics\Dashboard\SearchConsoleOpportunitiesDataProvider;
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use Datamints\Analytics\Service\SiteLabelResolver;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -80,5 +81,26 @@ class SearchConsoleOpportunitiesDataProviderTest extends TestCase
 
         self::assertSame('Vereinsabende', $opportunities[0]['title']);
         self::assertSame('/vereinsabende', $opportunities[0]['slug']);
+    }
+
+    #[Test]
+    public function getOpportunitiesLabelsPagesWithTheirSite(): void
+    {
+        $siteResolver = $this->createStub(AccessibleSiteResolver::class);
+        $siteResolver->method('getAccessibleSiteIdentifiers')->willReturn(['main', 'pro']);
+        $summaryRepository = $this->createStub(SummaryRepository::class);
+        $summaryRepository->method('getSearchConsolePageStatsSiteWide')->willReturn([
+            ['page_id' => 1, 'impressions' => 500, 'clicks' => 2, 'ctr' => 0.004, 'position' => 8.0],
+        ]);
+        $pageRepository = $this->createStub(PageRepository::class);
+        $pageRepository->method('getTitleAndSlug')->willReturn(['title' => 'Kontakt', 'slug' => '/kontakt']);
+        $siteLabelResolver = $this->createMock(SiteLabelResolver::class);
+        $siteLabelResolver->expects(self::once())->method('labelPagesIfMixed')
+            ->with(self::anything(), 'pageId')
+            ->willReturnCallback(static fn (array $rows): array => array_map(static fn (array $row): array => $row + ['site' => 'Lumen Pro'], $rows));
+
+        $provider = new SearchConsoleOpportunitiesDataProvider($summaryRepository, $siteResolver, $pageRepository, $siteLabelResolver);
+
+        self::assertSame('Lumen Pro', $provider->getOpportunities()[0]['site']);
     }
 }

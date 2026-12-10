@@ -198,9 +198,56 @@
     margin: 0;
 }
 
-.analytics-page-header-total {
+.analytics-page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--typo3-spacing, 1rem) * 0.5);
+}
+
+.analytics-range-toggle .btn[aria-pressed="true"] {
+    background-color: var(--analytics-accent-subtle);
+    border-color: var(--analytics-accent);
+}
+
+/* One wrapping row of compact KPIs instead of the module's tile grid. */
+.analytics-header-kpis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--typo3-spacing, 1rem) * 0.5) calc(var(--typo3-spacing, 1rem) * 1.5);
+    margin: 0 0 calc(var(--typo3-spacing, 1rem) * 0.5);
+}
+
+.analytics-header-kpi {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
+}
+
+.analytics-header-kpi dt {
     color: var(--analytics-text-variant);
+    font-weight: normal;
+}
+
+.analytics-header-kpi dd {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
+    margin: 0;
     font-variant-numeric: tabular-nums;
+}
+
+.analytics-header-kpi-value {
+    font-weight: 600;
+}
+
+.analytics-header-kpi-trend,
+.analytics-header-kpi-note {
+    font-size: 0.875em;
+}
+
+.analytics-header-kpi-note {
+    color: var(--analytics-text-variant);
 }
 
 /* Engagement section: scroll-depth funnel (plain div bars) */

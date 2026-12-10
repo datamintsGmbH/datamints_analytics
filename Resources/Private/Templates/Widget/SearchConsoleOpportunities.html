@@ -16,7 +16,7 @@
                 <tbody>
                     <f:for each="{opportunities}" as="opportunity">
                         <tr>
-                            <td>{opportunity.title}</td>
+                            <td>{opportunity.title}<f:if condition="{opportunity.site}"><br><small class="text-variant">{opportunity.site}</small></f:if></td>
                             <td class="text-end"><f:format.number decimals="0" thousandsSeparator=".">{opportunity.impressions}</f:format.number></td>
                             <td class="text-end"><f:format.number decimals="0" thousandsSeparator=".">{opportunity.clicks}</f:format.number></td>
                             <td class="text-end text-nowrap"><f:format.number decimals="1" decimalSeparator=",">{opportunity.ctr * 100}</f:format.number>&nbsp;%</td>

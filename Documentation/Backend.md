@@ -2,8 +2,10 @@
 
 [← Back to the README](../README.md)
 
-The extension adds the module **Content > Analytics**, a chart in the page module and a group of
-dashboard widgets. Non-admin users only see sites whose root page is inside their web mounts. The
+The extension adds the module **Content > Analytics**, a compact analytics header in the page
+module and a group of dashboard widgets. Non-admin users only see sites whose root page is inside their web mounts.
+Page lists that combine several sites (yearly report, dashboard widgets, pages with little traffic) show the site's
+website title next to each page, so that e.g. two "Kontakt" pages can be told apart. The
 backend views are currently available in German only and support TYPO3's light and dark color
 schemes.
 
@@ -50,7 +52,7 @@ do not appear in the rankings and in the low-traffic list, because they are neve
 The view **Events** lists the custom events of **one site at a time** (site selector at the top)
 for 7, 30, 90 or 365 days: total events, share of visitors with an event, a stacked chart per
 category and a list of categories that expands to the individual events. A click on an event shows
-the pages on which it occurred. The view only appears in the menu if engagement tracking is enabled
+the pages on which it occurred (the 50 pages with the most events). The view only appears in the menu if engagement tracking is enabled
 for at least one of your sites or custom events have already been collected.
 
 ![Events view with categories and daily chart](Images/module-events.png)
@@ -71,10 +73,29 @@ All views and charts follow the color scheme chosen in the backend user settings
 
 ## Page module
 
-Above the content columns of every page, the page module shows a compact chart of the page views
-of the last 7 days, with a link to the details in the Analytics module.
+Above the content columns of every page, the page module shows a compact analytics header. It
+answers "how is this page doing, and did my last change make a difference?" without leaving the
+page module.
 
-![Page views chart in the page module](Images/page-module-header.png)
+- **Period (7 T / 30 T):** switches between the last 7 and the last 30 days without reloading the
+  page. The KPIs cover the complete days up to yesterday; today is still incomplete and is only
+  shown as the last point of the chart.
+- **KPI row:** page views, visitors and bounce rate of the page, plus the median active time
+  (if the engagement script is enabled) and Google clicks with the average position (if Search
+  Console is connected). KPIs without data are left out. Each value shows its trend against the
+  same number of days directly before; without data in that previous period there is no trend.
+- **Google clicks:** Google's data arrives with a delay of 2–3 days, so the clicks cover the same
+  number of days up to the latest day with data, and the note names that day (e.g. "bis 06.12.").
+  The previous period is shifted accordingly.
+- **Chart:** page views and visitors per day. A dashed vertical line marks every day on which the
+  page, one of its translations or one of its content elements (including deleted ones) was
+  changed, based on the record history; the tooltip shows the number of changes. Changes made in
+  a workspace count on the day they are published. The chart is also shown for pages that were
+  changed but not viewed in the period.
+- **Details:** opens the page in the Analytics module with the selected period. The module's
+  period additionally includes today, so its numbers can be slightly higher.
+
+![Analytics header in the page module](Images/page-module-header.png)
 
 ## Dashboard widgets
 

@@ -2,24 +2,53 @@
 <div class="analytics card datamints-analytics-page-header analytics-page-header">
     <div class="card-header">
         <div class="card-header-body">
-            <h2 class="card-title">Pageviews (7 Tage)</h2>
+            <h2 class="card-title">Analytics</h2>
         </div>
-        <span class="analytics-page-header-total"><f:format.number decimals="0" thousandsSeparator=".">{totalPageviews}</f:format.number> gesamt</span>
+        <div class="analytics-page-header-actions">
+            <div class="btn-group btn-group-sm analytics-range-toggle" role="group" aria-label="Zeitraum">
+                <f:for each="{ranges}" as="range" key="days">
+                    <button type="button" class="btn btn-default" data-analytics-range="{days}" data-analytics-details-url="{detailsUrls.{days}}" title="Kennzahlen: die {days} vollständigen Tage bis gestern, verglichen mit den {days} Tagen davor. Das Diagramm zeigt zusätzlich heute." aria-pressed="{f:if(condition: '{days} == {defaultRange}', then: 'true', else: 'false')}">{days} T</button>
+                </f:for>
+            </div>
+            <a class="btn btn-default btn-sm" href="{detailsUrls.{defaultRange}}" data-analytics-details-link><core:icon identifier="module-web-analytics" size="small" /> Details</a>
+        </div>
     </div>
     <div class="card-body">
-        <div class="analytics-chart analytics-chart-xs">
-            <canvas
-                data-analytics-chart='1'
-                data-chart-type='line'
-                data-chart-label='Pageviews'
-                data-chart-dict='{pageviewsSeries -> f:format.json()}'
-                role="img"
-                aria-label="Liniendiagramm: Pageviews der letzten 7 Tage"
-            ></canvas>
-        </div>
-    </div>
-    <div class="card-footer">
-        <a class="btn btn-default btn-sm" href="{analyticsModuleUrl}"><core:icon identifier="module-web-analytics" size="small" /> Details im Analytics-Modul</a>
+        <f:for each="{ranges}" as="range" key="days">
+            <div class="analytics-range-panel" data-analytics-range-panel="{days}"{f:if(condition: '{days} != {defaultRange}', then: ' hidden')}>
+                <dl class="analytics-header-kpis">
+                    <f:for each="{range.kpis}" as="kpi">
+                        <div class="analytics-header-kpi">
+                            <dt>{kpi.label}</dt>
+                            <dd>
+                                <span class="analytics-header-kpi-value">{kpi.value}</span>
+                                <f:if condition="{kpi.trend}">
+                                    <span class="analytics-header-kpi-trend analytics-kpi-trend-{kpi.trend.sentiment}" title="vs. Vorperiode">
+                                        <f:switch expression="{kpi.trend.direction}">
+                                            <f:case value="up"><span aria-hidden="true">&#8599;</span></f:case>
+                                            <f:case value="down"><span aria-hidden="true">&#8600;</span></f:case>
+                                            <f:defaultCase><span aria-hidden="true">&#8594;</span></f:defaultCase>
+                                        </f:switch>
+                                        {kpi.trend.label}<span class="visually-hidden"> vs. Vorperiode</span>
+                                    </span>
+                                </f:if>
+                                <f:if condition="{kpi.note}"><span class="analytics-header-kpi-note">{kpi.note}</span></f:if>
+                            </dd>
+                        </div>
+                    </f:for>
+                </dl>
+                <div class="analytics-chart analytics-chart-xs">
+                    <canvas
+                        data-analytics-chart='1'
+                        data-chart-type='multi-line'
+                        data-chart-has-data="{f:if(condition: range.hasData, then: '1', else: '0')}"
+                        data-chart-dict='{range.chart -> f:format.json()}'
+                        role="img"
+                        aria-label="Liniendiagramm: Pageviews und Besucher der letzten {days} Tage"
+                    ></canvas>
+                </div>
+            </div>
+        </f:for>
     </div>
 </div>
 </html>

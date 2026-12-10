@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Tests\Functional\Domain\Repository;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -760,8 +761,9 @@ class SummaryRepositoryTest extends FunctionalTestCase
     #[Test]
     public function getDailyCustomEventSeriesByCategoryGroupsByCategoryAndDay(): void
     {
-        $today = (new \DateTimeImmutable('today'))->getTimestamp();
-        $yesterday = (new \DateTimeImmutable('today -1 day'))->getTimestamp();
+        // Summary rows are UTC day buckets, independent of the server timezone.
+        $today = $this->utcDay(0);
+        $yesterday = $this->utcDay(1);
         $this->insertSummaryCustomEvent('site-a', $today, 1, 'cta', 'click', 5, 3);
         $this->insertSummaryCustomEvent('site-a', $today, 2, 'cta', 'other', 2, 2);
         $this->insertSummaryCustomEvent('site-a', $yesterday, 1, 'download', 'pdf', 9, 4);
@@ -769,7 +771,7 @@ class SummaryRepositoryTest extends FunctionalTestCase
 
         $series = $this->subject->getDailyCustomEventSeriesByCategory('site-a', 7);
 
-        self::assertSame(['cta' => [date('Y-m-d', $today) => 7], 'download' => [date('Y-m-d', $yesterday) => 9]], $series);
+        self::assertSame(['cta' => [gmdate('Y-m-d', $today) => 7], 'download' => [gmdate('Y-m-d', $yesterday) => 9]], $series);
     }
 
     #[Test]
@@ -791,5 +793,183 @@ class SummaryRepositoryTest extends FunctionalTestCase
         self::assertNull($result[0]['share']);
         self::assertSame(1, $result[1]['page_id']);
         self::assertEqualsWithDelta(0.25, $result[1]['share'], 0.0001);
+    }
+
+    private function utcDay(int $daysAgo): int
+    {
+        return (intdiv(time(), 86400) - $daysAgo) * 86400;
+    }
+
+    #[Test]
+    public function getDailySeriesForPageFillsMissingDaysWithZero(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        foreach ([[0, 10, 8], [2, 4, 3], [10, 999, 99]] as [$daysAgo, $pageviews, $visitors]) {
+            $connection->insert('tx_analytics_summary_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 500, 'language_uid' => 0,
+                'content_namespace' => null, 'content_identifier' => null, 'pageviews' => $pageviews, 'unique_visitors' => $visitors,
+            ]);
+        }
+
+        $series = $this->subject->getDailySeriesForPage(500, 6);
+
+        self::assertCount(7, $series['labels']);
+        self::assertSame([0, 0, 0, 0, 4, 0, 10], $series['pageviews']);
+        self::assertSame([0, 0, 0, 0, 3, 0, 8], $series['visitors']);
+        self::assertSame(gmdate('Y-m-d', $this->utcDay(0)), $series['labels'][6]);
+    }
+
+    #[Test]
+    public function getDailySeriesForPageReturnsZerosForPageWithoutData(): void
+    {
+        $series = $this->subject->getDailySeriesForPage(999, 6);
+
+        self::assertSame(array_fill(0, 7, 0), $series['pageviews']);
+        self::assertSame(array_fill(0, 7, 0), $series['visitors']);
+    }
+
+    #[Test]
+    public function getSearchConsoleSummaryForPageWithOffsetUsesPreviousWindow(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        foreach ([[0, 5], [10, 7]] as [$daysAgo, $clicks]) {
+            $connection->insert('tx_analytics_gsc_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 501,
+                'clicks' => $clicks, 'impressions' => 100, 'position_sum' => 500,
+            ]);
+        }
+
+        self::assertSame(5, $this->subject->getSearchConsoleSummaryForPage(501, 6)['clicks']);
+        self::assertSame(7, $this->subject->getSearchConsoleSummaryForPage(501, 6, 7)['clicks']);
+    }
+
+    #[Test]
+    public function getLatestSearchConsoleDayForPageReturnsLatestDayOfThePagesSite(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        foreach ([['main', 502, 5], ['main', 503, 2], ['other', 504, 0]] as [$site, $page, $daysAgo]) {
+            $connection->insert('tx_analytics_gsc_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => $site, 'page_id' => $page,
+                'clicks' => 1, 'impressions' => 10, 'position_sum' => 30,
+            ]);
+        }
+
+        // Page 502 has no rows in the last days, but the site has: Google's data reaches 2 days ago.
+        self::assertSame($this->utcDay(2), $this->subject->getLatestSearchConsoleDayForPage(502));
+        self::assertNull($this->subject->getLatestSearchConsoleDayForPage(505));
+    }
+
+    #[Test]
+    public function getSearchConsoleSummaryForPageInRangeExcludesTheEndDay(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_gsc_page');
+        foreach ([[3, 5], [4, 7], [10, 100]] as [$daysAgo, $clicks]) {
+            $connection->insert('tx_analytics_gsc_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 506,
+                'clicks' => $clicks, 'impressions' => 100, 'position_sum' => 400,
+            ]);
+        }
+
+        $summary = $this->subject->getSearchConsoleSummaryForPageInRange(506, $this->utcDay(9), $this->utcDay(3));
+
+        self::assertSame(7, $summary['clicks']);
+        self::assertSame(4.0, $summary['position']);
+    }
+
+    /**
+     * Indexes the backend views rely on, measured with one year of data for 2,000 pages
+     * (up to 3.2 million rows per table): without them, the per-page views took up to 5 s
+     * and the dashboard up to 4 s.
+     *
+     * - (page_id, day): everything shown for one page over a period
+     * - (site_identifier, day, ...): site-wide breakdowns, including the summed columns so
+     *   the rows of a whole year can be read from the index alone
+     *
+     * @return array<string, array{string, list<string>}>
+     */
+    public static function requiredIndexes(): array
+    {
+        return [
+            'page: per page' => ['tx_analytics_summary_page', ['page_id', 'day']],
+            'page: site-wide' => ['tx_analytics_summary_page', ['site_identifier', 'day', 'page_id', 'pageviews', 'measured_visitors']],
+            'bounce: per page' => ['tx_analytics_summary_bounce', ['page_id', 'day']],
+            'referrer: per page' => ['tx_analytics_summary_referrer', ['page_id', 'day']],
+            'referrer: search landing pages' => ['tx_analytics_summary_referrer', ['site_identifier', 'referrer_type', 'day', 'page_id', 'hits']],
+            'device: per page' => ['tx_analytics_summary_device', ['page_id', 'day']],
+            'device: site-wide' => ['tx_analytics_summary_device', ['site_identifier', 'day', 'device_type', 'hits']],
+            'browser: per page' => ['tx_analytics_summary_browser', ['page_id', 'day']],
+            'browser: site-wide' => ['tx_analytics_summary_browser', ['site_identifier', 'day', 'browser', 'hits']],
+            'language: per page' => ['tx_analytics_summary_language', ['page_id', 'day']],
+            'visitor type: per page' => ['tx_analytics_summary_visitor_type', ['page_id', 'day']],
+            'traffic: per page' => ['tx_analytics_summary_traffic', ['page_id', 'day']],
+            'traffic: site-wide' => ['tx_analytics_summary_traffic', ['site_identifier', 'day', 'is_bot', 'hits']],
+            'transition: next pages' => ['tx_analytics_summary_transition', ['from_page_id', 'day']],
+            // One index for the totals and for the pages of one event: with a separate
+            // (site, category, name, ...) index MariaDB chose that one for the totals and read
+            // the whole history instead of the period.
+            'custom events: site-wide and pages of one event' => ['tx_analytics_summary_custom_event', ['site_identifier', 'day', 'category', 'name', 'page_id', 'hits', 'unique_visitors']],
+            'gsc page: per page' => ['tx_analytics_gsc_page', ['page_id', 'day']],
+            'gsc page: site-wide and latest day' => ['tx_analytics_gsc_page', ['site_identifier', 'day', 'page_id', 'clicks', 'impressions', 'position_sum']],
+            'gsc query: per page' => ['tx_analytics_gsc_query', ['page_id', 'day']],
+        ];
+    }
+
+    /**
+     * @param list<string> $columns
+     */
+    #[Test]
+    #[DataProvider('requiredIndexes')]
+    public function tableHasIndexForBackendQueries(string $table, array $columns): void
+    {
+        $indexes = $this->getConnectionPool()->getConnectionForTable($table)->createSchemaManager()->listTableIndexes($table);
+        $indexColumns = array_values(array_map(static fn ($index): array => $index->getColumns(), $indexes));
+
+        self::assertContains($columns, $indexColumns);
+    }
+
+    #[Test]
+    public function getPagesForCustomEventReturnsTheTopPagesUpToTheLimit(): void
+    {
+        $today = $this->utcDay(0);
+        foreach ([1 => 5, 2 => 9, 3 => 7] as $page => $hits) {
+            $this->insertSummaryCustomEvent('site-a', $today, $page, 'cta', 'click', $hits, 1);
+        }
+
+        $result = $this->subject->getPagesForCustomEvent('site-a', 'cta', 'click', 7, 2);
+
+        self::assertSame([2, 3], array_column($result, 'page_id'));
+    }
+
+    #[Test]
+    public function getBounceStatsForPageWithOffsetExcludesToday(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_bounce');
+        foreach ([[0, 10, 9], [1, 20, 5], [2, 40, 40]] as [$daysAgo, $sessions, $bounces]) {
+            $connection->insert('tx_analytics_summary_bounce', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 507, 'sessions' => $sessions, 'bounces' => $bounces,
+            ]);
+        }
+
+        self::assertSame(['sessions' => 20, 'bounces' => 5, 'rate' => 25.0], $this->subject->getBounceStatsForPage(507, 0, 1));
+        self::assertSame(30, $this->subject->getBounceStatsForPage(507, 1)['sessions']);
+    }
+
+    #[Test]
+    public function getPreviousPeriodKpisForPageWithOffsetPrecedesTheShiftedPeriod(): void
+    {
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_summary_page');
+        foreach ([[7, 100], [8, 5], [14, 3], [15, 1000]] as [$daysAgo, $pageviews]) {
+            $connection->insert('tx_analytics_summary_page', [
+                'day' => $this->utcDay($daysAgo), 'site_identifier' => 'main', 'page_id' => 508, 'language_uid' => 0,
+                'pageviews' => $pageviews, 'unique_visitors' => 1,
+            ]);
+        }
+
+        // Current period: the 7 complete days up to yesterday (7..1 days ago); previous: 14..8 days ago.
+        $previous = $this->subject->getPreviousPeriodKpisForPage(508, 6, 1);
+
+        self::assertSame(8, $previous['pageviews']);
+        self::assertSame($this->utcDay(14), $previous['from']);
+        self::assertSame($this->utcDay(8), $previous['to']);
     }
 }

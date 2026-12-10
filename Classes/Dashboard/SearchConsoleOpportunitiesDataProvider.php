@@ -7,6 +7,7 @@ namespace Datamints\Analytics\Dashboard;
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
+use Datamints\Analytics\Service\SiteLabelResolver;
 
 /**
  * "Opportunities": pages Search Console already shows to a lot of people
@@ -46,7 +47,8 @@ class SearchConsoleOpportunitiesDataProvider implements SearchConsoleOpportunity
     public function __construct(
         SummaryRepository $summaryRepository,
         AccessibleSiteResolver $accessibleSiteResolver,
-        PageRepository $pageRepository
+        PageRepository $pageRepository,
+        private readonly ?SiteLabelResolver $siteLabelResolver = null
     ) {
         $this->summaryRepository = $summaryRepository;
         $this->accessibleSiteResolver = $accessibleSiteResolver;
@@ -79,7 +81,7 @@ class SearchConsoleOpportunitiesDataProvider implements SearchConsoleOpportunity
 
         $opportunities = array_slice($opportunities, 0, self::LIMIT);
 
-        return array_map(
+        $rows = array_map(
             function (array $row): array {
                 $titleAndSlug = $this->pageRepository->getTitleAndSlug($row['page_id']);
 
@@ -95,5 +97,7 @@ class SearchConsoleOpportunitiesDataProvider implements SearchConsoleOpportunity
             },
             $opportunities
         );
+
+        return $this->siteLabelResolver?->labelPagesIfMixed($rows, 'pageId') ?? $rows;
     }
 }

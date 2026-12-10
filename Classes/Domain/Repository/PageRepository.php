@@ -10,6 +10,9 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class PageRepository
 {
+    private const DOKTYPE_SYSFOLDER = 254;
+    private const MAX_FOLDER_DEPTH = 10;
+
     public function getDoktype(int $pageId): int
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
@@ -48,42 +51,56 @@ class PageRepository
     }
 
     /**
-     * Direct child pages only (doktypes in $excludeDoktypes excluded - callers
-     * pass the site's analytics.excludeDoktypes, so folders, spacers,
-     * shortcuts and mount points don't show up as "pages without traffic" -
-     * deleted/hidden excluded), ordered like the page tree.
+     * Direct child pages plus the pages inside child folders (recursively through
+     * nested folders, not below normal pages; only if folders are excluded, which
+     * is the default), ordered like the page tree. Doktypes
+     * in $excludeDoktypes are left out - callers pass the site's
+     * analytics.excludeDoktypes, so spacers, shortcuts and mount points don't show
+     * up as "pages without traffic"; deleted/hidden pages are excluded.
      *
      * @param int[] $excludeDoktypes
+     * @param int $folderDepth internal recursion depth
      * @return int[]
      */
-    public function getChildPageIds(int $parentPageId, array $excludeDoktypes = [199, 254]): array
+    public function getChildPageIds(int $parentPageId, array $excludeDoktypes = [199, 254], int $folderDepth = 0): array
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('pages');
         $queryBuilder = $connection->createQueryBuilder();
 
-        $queryBuilder
-            ->select('uid')
+        $rows = $queryBuilder
+            ->select('uid', 'doktype')
             ->from('pages')
             ->where(
                 $queryBuilder->expr()->eq('pid', $queryBuilder->createNamedParameter($parentPageId, Connection::PARAM_INT)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0)
-            );
-        if ($excludeDoktypes !== []) {
-            $queryBuilder->andWhere(
-                $queryBuilder->expr()->notIn(
-                    'doktype',
-                    $queryBuilder->createNamedParameter(array_map('intval', $excludeDoktypes), Connection::PARAM_INT_ARRAY)
-                )
-            );
-        }
-
-        $rows = $queryBuilder
+                $queryBuilder->expr()->eq('hidden', 0),
+                // Tracking stores the default-language uid; translations and workspace
+                // versions never have pageviews of their own.
+                $queryBuilder->expr()->eq('sys_language_uid', 0),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0)
+            )
             ->orderBy('sorting', 'ASC')
             ->executeQuery()
-            ->fetchFirstColumn();
+            ->fetchAllAssociative();
 
-        return array_map('intval', $rows);
+        $excludeDoktypes = array_map('intval', $excludeDoktypes);
+        $childPageIds = [];
+        foreach ($rows as $row) {
+            $doktype = (int)$row['doktype'];
+            if ($doktype === self::DOKTYPE_SYSFOLDER && in_array($doktype, $excludeDoktypes, true)) {
+                // Pages inside excluded folders count as subpages (e.g. navigation folders
+                // below the root page); they take the folder's place in page tree order.
+                if ($folderDepth < self::MAX_FOLDER_DEPTH) {
+                    array_push($childPageIds, ...$this->getChildPageIds((int)$row['uid'], $excludeDoktypes, $folderDepth + 1));
+                }
+                continue;
+            }
+            if (!in_array($doktype, $excludeDoktypes, true)) {
+                $childPageIds[] = (int)$row['uid'];
+            }
+        }
+
+        return $childPageIds;
     }
 
     /**
@@ -145,7 +162,11 @@ class PageRepository
             ->where(
                 $queryBuilder->expr()->in('uid', $queryBuilder->createNamedParameter($pageIds, Connection::PARAM_INT_ARRAY)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0)
+                $queryBuilder->expr()->eq('hidden', 0),
+                // Tracking stores the default-language uid; translations and workspace
+                // versions never have pageviews of their own.
+                $queryBuilder->expr()->eq('sys_language_uid', 0),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0)
             )
             ->executeQuery()
             ->fetchAllAssociative();
@@ -180,7 +201,11 @@ class PageRepository
             ->where(
                 $queryBuilder->expr()->in('pid', $queryBuilder->createNamedParameter($parentPageIds, Connection::PARAM_INT_ARRAY)),
                 $queryBuilder->expr()->eq('deleted', 0),
-                $queryBuilder->expr()->eq('hidden', 0)
+                $queryBuilder->expr()->eq('hidden', 0),
+                // Tracking stores the default-language uid; translations and workspace
+                // versions never have pageviews of their own.
+                $queryBuilder->expr()->eq('sys_language_uid', 0),
+                $queryBuilder->expr()->eq('t3ver_wsid', 0)
             )
             ->executeQuery()
             ->fetchFirstColumn();

@@ -495,15 +495,16 @@ class SummaryRepository
      * Pages on which one event of a site occurred, most hits first. share is the event's unique
      * visitors relative to the page's measured visitors (both summed); null without measured visitors.
      *
+     * @param int $limit maximum number of pages (0 = all); an event can occur on every page of a site
      * @return list<array{page_id: int, hits: int, share: ?float}>
      */
-    public function getPagesForCustomEvent(string $siteIdentifier, string $category, string $name, int $days): array
+    public function getPagesForCustomEvent(string $siteIdentifier, string $category, string $name, int $days, int $limit = 0): array
     {
         [$from, $to] = $this->periodBounds($days, 0);
         $pool = GeneralUtility::makeInstance(ConnectionPool::class);
 
         $eventQuery = $pool->getConnectionForTable('tx_analytics_summary_custom_event')->createQueryBuilder();
-        $rows = $eventQuery
+        $eventQuery
             ->selectLiteral('page_id', 'SUM(hits) AS hits', 'SUM(unique_visitors) AS unique_visitors')
             ->from('tx_analytics_summary_custom_event')
             ->where(
@@ -515,9 +516,11 @@ class SummaryRepository
             )
             ->groupBy('page_id')
             ->orderBy('hits', 'DESC')
-            ->addOrderBy('page_id', 'ASC')
-            ->executeQuery()
-            ->fetchAllAssociative();
+            ->addOrderBy('page_id', 'ASC');
+        if ($limit > 0) {
+            $eventQuery->setMaxResults($limit);
+        }
+        $rows = $eventQuery->executeQuery()->fetchAllAssociative();
         if ($rows === []) {
             return [];
         }
@@ -589,12 +592,13 @@ class SummaryRepository
      * $days-based methods (getPageSummary(), getBounceStatsForPage()), with the
      * same number of day buckets - used for the trend shown on the KPI tiles.
      *
+     * @param int $offsetDays the current period is shifted back by this many days (see periodBounds())
      * @return array{pageviews: int, unique_visitors: int, sessions: int, bounces: int, rate: float, from: int, to: int}
      *         from/to are the first and last day bucket (UTC midnight) of the previous period
      */
-    public function getPreviousPeriodKpisForPage(int $pageId, int $days): array
+    public function getPreviousPeriodKpisForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
-        $currentStart = $this->daysAgoTimestamp($days);
+        [$currentStart] = $this->periodBounds($days, $offsetDays);
         // The current period spans $days + 1 buckets (today included), so the
         // previous one does as well.
         $previousStart = $currentStart - ($days + 1) * 86400;
@@ -642,11 +646,12 @@ class SummaryRepository
     }
 
     /**
+     * @param int $offsetDays shifts the period back by this many days (see periodBounds())
      * @return array{sessions: int, bounces: int, rate: float} rate is a percentage (0-100), rounded to one decimal
      */
-    public function getBounceStatsForPage(int $pageId, int $days): array
+    public function getBounceStatsForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
-        $since = $this->daysAgoTimestamp($days);
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_bounce');
         $queryBuilder = $connection->createQueryBuilder();
 
@@ -655,7 +660,8 @@ class SummaryRepository
             ->from('tx_analytics_summary_bounce')
             ->where(
                 $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAssociative();
@@ -742,7 +748,9 @@ class SummaryRepository
             ->where(
                 $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
                 $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
-                $queryBuilder->expr()->isNotNull('referrer_host')
+                $queryBuilder->expr()->isNotNull('referrer_host'),
+                // Clicks from the own site are navigation, not a referring domain.
+                $queryBuilder->expr()->neq('referrer_type', $queryBuilder->createNamedParameter('internal'))
             )
             ->groupBy('referrer_host')
             ->orderBy('hits', 'DESC')
@@ -789,9 +797,20 @@ class SummaryRepository
     /**
      * @return array{clicks:int, impressions:int, ctr:float, position:float}
      */
-    public function getSearchConsoleSummaryForPage(int $pageId, int $days): array
+    public function getSearchConsoleSummaryForPage(int $pageId, int $days, int $offsetDays = 0): array
     {
-        $since = $this->daysAgoTimestamp($days);
+        [$from, $to] = $this->periodBounds($days, $offsetDays);
+
+        return $this->getSearchConsoleSummaryForPageInRange($pageId, $from, $to);
+    }
+
+    /**
+     * @param int $from first day bucket (inclusive)
+     * @param int $to end day bucket (exclusive)
+     * @return array{clicks:int, impressions:int, ctr:float, position:float}
+     */
+    public function getSearchConsoleSummaryForPageInRange(int $pageId, int $from, int $to): array
+    {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_page');
         $queryBuilder = $connection->createQueryBuilder();
 
@@ -800,7 +819,8 @@ class SummaryRepository
             ->from('tx_analytics_gsc_page')
             ->where(
                 $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
-                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($from, Connection::PARAM_INT)),
+                $queryBuilder->expr()->lt('day', $queryBuilder->createNamedParameter($to, Connection::PARAM_INT))
             )
             ->executeQuery()
             ->fetchAssociative();
@@ -815,6 +835,30 @@ class SummaryRepository
             'ctr' => $impressions > 0 ? $clicks / $impressions : 0.0,
             'position' => $impressions > 0 ? $positionSum / $impressions : 0.0,
         ];
+    }
+
+    /**
+     * Latest day with Search Console data of the site(s) the page belongs to. Google's data lags
+     * 2-3 days, so this is usually not today; null if the page never had Search Console data.
+     */
+    public function getLatestSearchConsoleDayForPage(int $pageId): ?int
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_gsc_page');
+        $sites = $connection->executeQuery(
+            'SELECT DISTINCT site_identifier FROM tx_analytics_gsc_page WHERE page_id = :page',
+            ['page' => $pageId],
+            ['page' => Connection::PARAM_INT]
+        )->fetchFirstColumn();
+        if ($sites === []) {
+            return null;
+        }
+        $latest = $connection->executeQuery(
+            'SELECT MAX(day) FROM tx_analytics_gsc_page WHERE site_identifier IN (:sites)',
+            ['sites' => $sites],
+            ['sites' => Connection::PARAM_STR_ARRAY]
+        )->fetchOne();
+
+        return $latest === null || $latest === false ? null : (int)$latest;
     }
 
     /**
@@ -1036,6 +1080,45 @@ class SummaryRepository
         $series = [];
         foreach ($rows as $row) {
             $series[(new \DateTimeImmutable('@' . $row['day']))->format('Y-m-d')] = (int)$row['pageviews'];
+        }
+
+        return $series;
+    }
+
+    /**
+     * Daily pageviews and unique visitors of one page (all languages and content items summed),
+     * with one entry per day from $days days ago up to today - days without data are 0.
+     *
+     * @return array{labels: list<string>, pageviews: list<int>, visitors: list<int>} labels are Y-m-d (UTC day buckets)
+     */
+    public function getDailySeriesForPage(int $pageId, int $days): array
+    {
+        $since = $this->daysAgoTimestamp($days);
+        $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
+            ->getConnectionForTable('tx_analytics_summary_page')
+            ->createQueryBuilder();
+
+        $rows = $queryBuilder
+            ->selectLiteral('day', 'SUM(pageviews) AS pageviews', 'SUM(unique_visitors) AS unique_visitors')
+            ->from('tx_analytics_summary_page')
+            ->where(
+                $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT))
+            )
+            ->groupBy('day')
+            ->executeQuery()
+            ->fetchAllAssociative();
+
+        $byDay = [];
+        foreach ($rows as $row) {
+            $byDay[(int)$row['day']] = $row;
+        }
+
+        $series = ['labels' => [], 'pageviews' => [], 'visitors' => []];
+        for ($day = $since, $i = 0; $i <= $days; $i++, $day += 86400) {
+            $series['labels'][] = gmdate('Y-m-d', $day);
+            $series['pageviews'][] = (int)($byDay[$day]['pageviews'] ?? 0);
+            $series['visitors'][] = (int)($byDay[$day]['unique_visitors'] ?? 0);
         }
 
         return $series;
