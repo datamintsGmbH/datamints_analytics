@@ -554,6 +554,29 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('Seite nicht gefunden', $body);
     }
 
+    #[Test]
+    public function pageViewNamesInternalTrafficAndKeepsTheOwnDomainOutOfTheReferrerDomains(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+            'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0, 'pageviews' => 12, 'unique_visitors' => 9,
+        ]);
+        foreach ([['internal', 'own-site.example', 9], ['search', 'www.google.de', 3]] as [$type, $host, $hits]) {
+            $pool->getConnectionForTable('tx_analytics_summary_referrer')->insert('tx_analytics_summary_referrer', [
+                'day' => $day, 'site_identifier' => 'main', 'page_id' => 8, 'referrer_type' => $type, 'referrer_host' => $host, 'hits' => $hits,
+            ]);
+        }
+        $subject = GeneralUtility::makeInstance(AnalyticsModuleController::class);
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['id' => '8', 'days' => '7']))->getBody();
+
+        self::assertStringContainsString('Interne Seite', html_entity_decode($body));
+        self::assertStringContainsString('www.google.de', $body);
+        self::assertStringNotContainsString('own-site.example', $body);
+    }
+
     private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController
     {
         $siteObjects = [];

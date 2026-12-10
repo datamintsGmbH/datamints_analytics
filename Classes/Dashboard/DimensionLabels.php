@@ -24,6 +24,7 @@ final class DimensionLabels
         'search' => 'Suchmaschine',
         'social' => 'Social Media',
         'external' => 'Andere Website',
+        'internal' => 'Interne Seite',
     ];
 
     public const TRAFFIC = [

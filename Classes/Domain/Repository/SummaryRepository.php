@@ -748,7 +748,9 @@ class SummaryRepository
             ->where(
                 $queryBuilder->expr()->eq('page_id', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
                 $queryBuilder->expr()->gte('day', $queryBuilder->createNamedParameter($since, Connection::PARAM_INT)),
-                $queryBuilder->expr()->isNotNull('referrer_host')
+                $queryBuilder->expr()->isNotNull('referrer_host'),
+                // Clicks from the own site are navigation, not a referring domain.
+                $queryBuilder->expr()->neq('referrer_type', $queryBuilder->createNamedParameter('internal'))
             )
             ->groupBy('referrer_host')
             ->orderBy('hits', 'DESC')
