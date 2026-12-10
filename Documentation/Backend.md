@@ -3,7 +3,9 @@
 [← Back to the README](../README.md)
 
 The extension adds the module **Content > Analytics**, a compact analytics header in the page
-module and a group of dashboard widgets. Non-admin users only see sites whose root page is inside their web mounts. The
+module and a group of dashboard widgets. Non-admin users only see sites whose root page is inside their web mounts.
+Page lists that combine several sites (yearly report, dashboard widgets, pages with little traffic) show the site's
+website title next to each page, so that e.g. two "Kontakt" pages can be told apart. The
 backend views are currently available in German only and support TYPO3's light and dark color
 schemes.
 

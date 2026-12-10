@@ -10,6 +10,7 @@ use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use Datamints\Analytics\Service\SiteLabelResolver;
 use Datamints\Analytics\Service\PeakDetector;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Backend\Routing\Route;
@@ -478,12 +479,52 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertMatchesRegularExpression('/Ganzjahresseite.*?150.*?Herbstseite.*?120/s', $topPages);
     }
 
+    #[Test]
+    public function yearlyReportNamesTheSiteWhenTopPagesComeFromSeveralSites(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $pool = $this->getConnectionPool();
+        foreach ([[8, 0, 'Root A', '/'], [30, 0, 'Root B', '/'], [20, 8, 'Kontakt', '/kontakt'], [31, 30, 'Kontakt', '/kontakt']] as [$uid, $pid, $title, $slug]) {
+            $pool->getConnectionForTable('pages')->insert('pages', ['uid' => $uid, 'pid' => $pid, 'doktype' => 1, 'title' => $title, 'slug' => $slug]);
+        }
+        $year = (int)gmdate('Y') - 1;
+        $day = gmmktime(0, 0, 0, 3, 1, $year);
+        foreach ([['site-a', 20, 50], ['site-b', 31, 40]] as [$site, $pageId, $pageviews]) {
+            $pool->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', [
+                'day' => $day, 'site_identifier' => $site, 'page_id' => $pageId, 'language_uid' => 0, 'pageviews' => $pageviews, 'unique_visitors' => 1,
+            ]);
+            $pool->getConnectionForTable('tx_analytics_summary_site')->insert('tx_analytics_summary_site', [
+                'day' => $day, 'site_identifier' => $site, 'pageviews' => $pageviews, 'unique_visitors' => 1,
+            ]);
+        }
+        $subject = $this->createControllerWithSites(['site-a' => 8, 'site-b' => 30], [20 => 'site-a', 31 => 'site-b']);
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'yearly', 'year' => $year]))->getBody();
+        $topPages = substr($body, (int)strpos($body, 'analytics-yearly-report-top'), 4000);
+
+        self::assertMatchesRegularExpression('/Kontakt.*?Titel site-a.*?Kontakt.*?Titel site-b/s', $topPages);
+    }
+
+    #[Test]
+    public function eventsViewNamesSitesByTheirTitle(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $this->insertSummaryCustomEvent('site-b', 31, 'cta', 'event-of-b', 7, 4);
+        $subject = $this->createControllerWithSites(['site-a' => 8, 'site-b' => 30]);
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'events', 'site' => 'site-b']))->getBody();
+
+        self::assertStringContainsString('Site: <strong>Titel site-b</strong>', $body);
+        self::assertMatchesRegularExpression('/dropdown-item[^>]*>Titel site-a</', $body);
+    }
+
     private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController
     {
         $siteObjects = [];
         foreach ($sites as $identifier => $rootPageId) {
             $siteObjects[$identifier] = new Site($identifier, $rootPageId, [
                 'base' => 'https://' . $identifier . '.example.com/',
+                'websiteTitle' => 'Titel ' . $identifier,
                 'analytics' => ['enabled' => true],
             ], SiteSettings::create(new Settings([
                 'analytics.engagement.enabled' => in_array($identifier, $engagementSites, true),
@@ -491,6 +532,9 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         }
         $siteFinder = $this->createStub(SiteFinder::class);
         $siteFinder->method('getAllSites')->willReturn(array_values($siteObjects));
+        $siteFinder->method('getSiteByIdentifier')->willReturnCallback(
+            static fn (string $identifier): Site => $siteObjects[$identifier] ?? throw new \TYPO3\CMS\Core\Exception\SiteNotFoundException('none', 1)
+        );
         $siteFinder->method('getSiteByPageId')->willReturnCallback(
             static function (int $pageId) use ($siteByPageId, $siteObjects): Site {
                 if (!isset($siteByPageId[$pageId])) {
@@ -508,7 +552,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
             GeneralUtility::makeInstance(ContentContextResolverRegistry::class),
             GeneralUtility::makeInstance(PageRenderer::class),
             $pageRepository,
-            new PageRankingBuilder($pageRepository),
+            new PageRankingBuilder($pageRepository, new SiteLabelResolver($siteFinder)),
             new AccessibleSiteResolver($siteFinder),
             $siteFinder,
             GeneralUtility::makeInstance(UriBuilder::class),

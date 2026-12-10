@@ -12,6 +12,7 @@ use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use Datamints\Analytics\Service\SiteLabelResolver;
 use Datamints\Analytics\Service\PeakDetector;
 use Datamints\Analytics\Service\TrendBuilder;
 use Psr\Http\Message\ResponseInterface;
@@ -601,11 +602,13 @@ class AnalyticsModuleController
             (new \DateTimeImmutable('@' . ($previousFrom + $days * 86400)))->format('d.m.Y')
         );
 
+        $siteLabelResolver = new SiteLabelResolver($this->siteFinder);
         $siteOptions = [];
         if ($pageId === 0 && count($accessibleSites) > 1) {
             foreach ($accessibleSites as $identifier) {
                 $siteOptions[] = [
                     'identifier' => $identifier,
+                    'label' => $siteLabelResolver->getLabel($identifier),
                     'active' => $identifier === $site,
                     'url' => $buildUrl(['view' => 'events', 'days' => $days, 'site' => $identifier]),
                 ];
@@ -614,6 +617,7 @@ class AnalyticsModuleController
 
         $moduleTemplate->assignMultiple([
             'site' => $site,
+            'siteLabel' => $site !== '' ? $siteLabelResolver->getLabel($site) : '',
             'days' => $days,
             'daysOptions' => array_map(
                 fn (int $option): array => [

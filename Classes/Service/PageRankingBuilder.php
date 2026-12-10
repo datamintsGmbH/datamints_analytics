@@ -21,9 +21,21 @@ class PageRankingBuilder
      */
     private $pageRepository;
 
-    public function __construct(PageRepository $pageRepository)
+    public function __construct(PageRepository $pageRepository, private readonly ?SiteLabelResolver $siteLabelResolver = null)
     {
         $this->pageRepository = $pageRepository;
+    }
+
+    /**
+     * With a SiteLabelResolver (always in the DI container) every row gets a "site"
+     * label, non-empty only if the list spans several sites.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function labelSites(array $rows): array
+    {
+        return $this->siteLabelResolver?->labelPagesIfMixed($rows) ?? $rows;
     }
 
     /**
@@ -65,7 +77,7 @@ class PageRankingBuilder
             ];
         }
 
-        return $rows;
+        return $this->labelSites($rows);
     }
 
     /**
@@ -118,7 +130,7 @@ class PageRankingBuilder
 
         $combined = array_slice(array_merge($withPercent, $neu), 0, $limit);
 
-        return array_map(
+        return $this->labelSites(array_map(
             function (array $row): array {
                 $titleAndSlug = $this->pageRepository->getTitleAndSlug($row['page_id']);
 
@@ -132,6 +144,6 @@ class PageRankingBuilder
                 ];
             },
             $combined
-        );
+        ));
     }
 }

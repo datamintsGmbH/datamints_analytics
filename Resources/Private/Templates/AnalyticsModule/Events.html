@@ -8,20 +8,20 @@
             <h1>Events</h1>
             <p class="analytics-head-meta">
                 Events der letzten {days} Tage
-                <f:if condition="{site}"> &middot; Site: <strong>{site}</strong></f:if>
+                <f:if condition="{site}"> &middot; Site: <strong>{siteLabel}</strong></f:if>
                 &middot; nur Besucher mit Consent
             </p>
         </div>
         <div class="analytics-head-controls">
             <f:if condition="{siteOptions}">
                 <div class="dropdown">
-                    <button type="button" class="btn btn-default dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Site: {site}</button>
+                    <button type="button" class="btn btn-default dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Site: {siteLabel}</button>
                     <ul class="dropdown-menu">
                         <f:for each="{siteOptions}" as="option">
                             <li>
                                 <f:if condition="{option.active}">
-                                    <f:then><a class="dropdown-item active" href="{option.url}" aria-current="true">{option.identifier}</a></f:then>
-                                    <f:else><a class="dropdown-item" href="{option.url}">{option.identifier}</a></f:else>
+                                    <f:then><a class="dropdown-item active" href="{option.url}" aria-current="true">{option.label}</a></f:then>
+                                    <f:else><a class="dropdown-item" href="{option.url}">{option.label}</a></f:else>
                                 </f:if>
                             </li>
                         </f:for>

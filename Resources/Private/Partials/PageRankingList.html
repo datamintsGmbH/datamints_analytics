@@ -7,7 +7,10 @@
                     <span class="toppages-rank">{i.cycle}</span>
                     <span class="toppages-info">
                         <span class="toppages-title" title="{page.title}">{page.title}</span>
-                        <f:if condition="{page.slug}"><span class="toppages-slug">{page.slug}</span></f:if>
+                        <f:if condition="{page.site}">
+                            <f:then><span class="toppages-slug">{page.site} &middot; {page.slug}</span></f:then>
+                            <f:else if="{page.slug}"><span class="toppages-slug">{page.slug}</span></f:else>
+                        </f:if>
                         <span class="toppages-bar-track" aria-hidden="true">
                             <span class="toppages-bar" style="width: {page.sharePercent}%;"></span>
                         </span>

@@ -6,6 +6,7 @@ namespace Datamints\Analytics\Tests\Unit\Service;
 
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Service\PageRankingBuilder;
+use Datamints\Analytics\Service\SiteLabelResolver;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -96,5 +97,20 @@ class PageRankingBuilderTest extends TestCase
         $rows = $subject->build([8 => 40, 5 => 10, 3 => 0], false, 2);
 
         self::assertSame([8, 5], array_column($rows, 'page_id'));
+    }
+
+    #[Test]
+    public function buildAndGrowthRankingLabelPagesWithTheirSite(): void
+    {
+        $pageRepository = $this->createStub(PageRepository::class);
+        $pageRepository->method('getTitleAndSlug')->willReturn(['title' => 'Kontakt', 'slug' => '/kontakt']);
+        $siteLabelResolver = $this->createStub(SiteLabelResolver::class);
+        $siteLabelResolver->method('labelPagesIfMixed')->willReturnCallback(
+            static fn (array $rows): array => array_map(static fn (array $row): array => $row + ['site' => 'Site ' . $row['page_id']], $rows)
+        );
+        $subject = new PageRankingBuilder($pageRepository, $siteLabelResolver);
+
+        self::assertSame(['Site 5', 'Site 8'], array_column($subject->build([5 => 40, 8 => 10]), 'site'));
+        self::assertSame(['Site 5'], array_column($subject->buildGrowthRanking([5 => 20], [5 => 40], 10), 'site'));
     }
 }
