@@ -7,7 +7,9 @@ namespace Datamints\Analytics\Tests\Functional\ExportApi;
 use Datamints\Analytics\ExportApi\ExportApiAccess;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Clock\ClockInterface;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Registry;
+use TYPO3\CMS\Core\Serializer\DenyListDeserializer;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -28,7 +30,7 @@ class ExportApiAccessTest extends FunctionalTestCase
             }
         };
 
-        return new ExportApiAccess(GeneralUtility::makeInstance(Registry::class), $clock);
+        return new ExportApiAccess(GeneralUtility::makeInstance(Registry::class), GeneralUtility::makeInstance(ConnectionPool::class), $clock);
     }
 
     #[Test]
@@ -137,8 +139,8 @@ class ExportApiAccessTest extends FunctionalTestCase
     public function recordAccessStoresTimeAndIp(): void
     {
         $access = $this->access(1_700_000_500);
-        $access->enable('main', 'admin');
-        $access->recordAccess('main', '203.0.113.9');
+        $token = $access->enable('main', 'admin');
+        $access->recordAccess('main', $token, '203.0.113.9');
 
         $state = $access->get('main');
         self::assertSame(1_700_000_500, $state->lastAccessAt);
@@ -150,5 +152,71 @@ class ExportApiAccessTest extends FunctionalTestCase
     {
         GeneralUtility::makeInstance(Registry::class)->set('datamints_analytics', 'api:main', 'garbage');
         self::assertNull($this->access()->get('main'));
+    }
+
+    private function deleteRow(string $site): void
+    {
+        GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('sys_registry')
+            ->delete('sys_registry', ['entry_namespace' => 'datamints_analytics', 'entry_key' => 'api:' . $site]);
+    }
+
+    private function rowCount(string $site): int
+    {
+        return (int)GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('sys_registry')
+            ->count('*', 'sys_registry', ['entry_namespace' => 'datamints_analytics', 'entry_key' => 'api:' . $site]);
+    }
+
+    #[Test]
+    public function recordAccessDoesNotResurrectExternallyDisabledEntry(): void
+    {
+        $access = $this->access();
+        $token = $access->enable('main', 'admin');
+        self::assertTrue($access->verify('main', $token));
+
+        $this->deleteRow('main');
+        $access->recordAccess('main', $token, '203.0.113.9');
+
+        self::assertSame(0, $this->rowCount('main'));
+        self::assertNull($access->get('main'));
+        self::assertFalse($access->verify('main', $token));
+    }
+
+    #[Test]
+    public function recordAccessDoesNotOverwriteExternallyRotatedToken(): void
+    {
+        $access = $this->access();
+        $old = $access->enable('main', 'admin');
+        self::assertTrue($access->verify('main', $old));
+
+        $other = new ExportApiAccess(new Registry($this->get(DenyListDeserializer::class)), GeneralUtility::makeInstance(ConnectionPool::class));
+        $new = $other->rotate('main', 'cli');
+
+        $access->recordAccess('main', $old, '203.0.113.9');
+
+        self::assertTrue($access->verify('main', $new));
+        self::assertFalse($access->verify('main', $old));
+        self::assertNull($access->get('main')->lastAccessAt);
+    }
+
+    #[Test]
+    public function recordAccessOnDisabledSiteIsSilentNoOp(): void
+    {
+        $this->access()->recordAccess('main', 'whatever', '203.0.113.9');
+        self::assertSame(0, $this->rowCount('main'));
+    }
+
+    #[Test]
+    public function setAllowedIpsAfterExternalDisableThrowsAndDoesNotRecreate(): void
+    {
+        $access = $this->access();
+        $access->enable('main', 'admin');
+        $this->deleteRow('main');
+
+        try {
+            $access->setAllowedIps('main', '1.2.3.4');
+            self::fail('Expected RuntimeException');
+        } catch (\RuntimeException) {
+        }
+        self::assertSame(0, $this->rowCount('main'));
     }
 }

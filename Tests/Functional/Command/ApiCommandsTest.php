@@ -49,7 +49,7 @@ class ApiCommandsTest extends FunctionalTestCase
     {
         $token = $this->access()->enable('main', 'admin');
         $hash = $this->access()->get('main')->tokenHash;
-        $this->access()->recordAccess('main', '203.0.113.9');
+        $this->access()->recordAccess('main', $token, '203.0.113.9');
 
         $tester = $this->tester(ApiStatusCommand::class);
         self::assertSame(0, $tester->execute([]));
