@@ -349,3 +349,38 @@
     background: var(--typo3-component-bg, transparent);
     color: inherit;
 }
+
+/* Export API administration */
+.analytics-api-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: calc(var(--typo3-spacing, 1rem) * 0.25) var(--typo3-spacing, 1rem);
+    margin-bottom: var(--typo3-spacing, 1rem);
+}
+
+.analytics-api-facts dt {
+    color: var(--analytics-text-variant);
+    font-weight: 400;
+}
+
+.analytics-api-facts dd {
+    margin: 0;
+}
+
+.analytics-api-token {
+    display: block;
+    margin: calc(var(--typo3-spacing, 1rem) * 0.25) 0;
+    font-size: 1rem;
+    word-break: break-all;
+    user-select: all;
+}
+
+.analytics-api-form {
+    margin-bottom: var(--typo3-spacing, 1rem);
+}
+
+.analytics-api-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--typo3-spacing, 1rem) * 0.5);
+}

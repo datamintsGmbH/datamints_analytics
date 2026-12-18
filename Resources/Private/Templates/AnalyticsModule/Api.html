@@ -1,0 +1,104 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+
+<f:section name="Content">
+<div class="analytics analytics-api">
+    <div class="analytics-head">
+        <div>
+            <h1>Export API</h1>
+            <p class="analytics-head-meta">
+                Token-geschützte JSON-Schnittstelle für Tageszahlen. Pro Site standardmäßig aus; nur Administratoren können sie verwalten.
+            </p>
+        </div>
+    </div>
+
+    <f:for each="{errors}" as="error">
+        <div class="alert alert-danger" role="alert">{error}</div>
+    </f:for>
+    <f:for each="{messages}" as="message">
+        <div class="alert alert-success" role="status">{message}</div>
+    </f:for>
+
+    <f:for each="{sites}" as="site">
+        <section class="analytics-section">
+            <div class="card analytics-panel">
+                <div class="card-header">
+                    <div class="card-header-body">
+                        <h2 class="card-title">{site.label}</h2>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <f:if condition="{site.newToken}">
+                        <div class="alert alert-warning" role="alert">
+                            <strong>Neues Token:</strong>
+                            <code class="analytics-api-token">{site.newToken}</code><br>
+                            Jetzt kopieren – es wird nicht erneut angezeigt.
+                        </div>
+                    </f:if>
+
+                    <dl class="analytics-api-facts">
+                        <dt>Status</dt>
+                        <dd>
+                            <f:if condition="{site.state}">
+                                <f:then><span class="badge badge-success">aktiv</span> seit <f:format.date format="d.m.Y H:i">{site.state.createdAt}</f:format.date></f:then>
+                                <f:else><span class="badge badge-default">aus</span></f:else>
+                            </f:if>
+                        </dd>
+                        <dt>Endpunkt</dt>
+                        <dd><code>{site.endpoint}</code></dd>
+                        <f:if condition="{site.state}">
+                            <dt>Erstellt</dt>
+                            <dd><f:format.date format="d.m.Y H:i">{site.state.createdAt}</f:format.date> von {site.state.createdBy}</dd>
+                            <dt>Letzter Zugriff</dt>
+                            <dd>
+                                <f:if condition="{site.state.lastAccessAt}">
+                                    <f:then><f:format.date format="d.m.Y H:i">{site.state.lastAccessAt}</f:format.date> (<f:if condition="{site.state.lastAccessIp}"><f:then>{site.state.lastAccessIp}</f:then><f:else>IP unbekannt</f:else></f:if>)</f:then>
+                                    <f:else>noch nie</f:else>
+                                </f:if>
+                            </dd>
+                        </f:if>
+                    </dl>
+
+                    <f:if condition="{site.state}">
+                        <f:then>
+                            <form action="{formAction}" method="post" class="analytics-api-form">
+                                <input type="hidden" name="action" value="ips">
+                                <input type="hidden" name="site" value="{site.identifier}">
+                                <input type="hidden" name="formToken" value="{site.formTokens.ips}">
+                                <label for="allowed-ips-{site.identifier}" class="form-label">Erlaubte IPs / CIDR-Bereiche (kommagetrennt, leer = alle)</label>
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="allowed-ips-{site.identifier}" name="allowedIps" value="{site.state.allowedIps}" autocomplete="off">
+                                    <button type="submit" class="btn btn-default">IP-Liste speichern</button>
+                                </div>
+                            </form>
+                            <div class="analytics-api-actions">
+                                <form action="{formAction}" method="post">
+                                    <input type="hidden" name="action" value="rotate">
+                                    <input type="hidden" name="site" value="{site.identifier}">
+                                    <input type="hidden" name="formToken" value="{site.formTokens.rotate}">
+                                    <button type="submit" class="btn btn-default">Neues Token erzeugen</button>
+                                </form>
+                                <form action="{formAction}" method="post">
+                                    <input type="hidden" name="action" value="deactivate">
+                                    <input type="hidden" name="site" value="{site.identifier}">
+                                    <input type="hidden" name="formToken" value="{site.formTokens.deactivate}">
+                                    <button type="submit" class="btn btn-danger">Deaktivieren</button>
+                                </form>
+                            </div>
+                        </f:then>
+                        <f:else>
+                            <form action="{formAction}" method="post">
+                                <input type="hidden" name="action" value="activate">
+                                <input type="hidden" name="site" value="{site.identifier}">
+                                <input type="hidden" name="formToken" value="{site.formTokens.activate}">
+                                <button type="submit" class="btn btn-primary">Aktivieren</button>
+                            </form>
+                        </f:else>
+                    </f:if>
+                </div>
+            </div>
+        </section>
+    </f:for>
+</div>
+</f:section>
+</html>

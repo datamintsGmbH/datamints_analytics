@@ -10,6 +10,9 @@ services:
   Datamints\Analytics\Controller\AnalyticsModuleController:
     public: true
 
+  Datamints\Analytics\ExportApi\ExportApiAccess:
+    public: true
+
   Datamints\Analytics\ExportApi\ExportDataBuilder:
     public: true
 
