@@ -55,7 +55,7 @@ class ApiCommandsTest extends FunctionalTestCase
         self::assertSame(0, $tester->execute([]));
         $display = $tester->getDisplay();
 
-        self::assertMatchesRegularExpression('/main\s+on since \d{4}-\d\d-\d\d \d\d:\d\d\s+last access \d{4}-\d\d-\d\d \d\d:\d\d from 203\.0\.113\.9/', $display);
+        self::assertMatchesRegularExpression('/main\s+on since \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [A-Z0-9+:-]+\s+last access \d{4}-\d\d-\d\d \d\d:\d\d:\d\d [A-Z0-9+:-]+ from 203\.0\.113\.9/', $display);
         self::assertMatchesRegularExpression('/shop\s+off/', $display);
         self::assertStringNotContainsString($hash, $display);
         self::assertStringNotContainsString($token, $display);

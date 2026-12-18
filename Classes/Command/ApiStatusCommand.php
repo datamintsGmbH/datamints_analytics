@@ -49,9 +49,9 @@ class ApiStatusCommand extends Command
                 continue;
             }
             $last = $state->lastAccessAt !== null
-                ? 'last access ' . date('Y-m-d H:i', $state->lastAccessAt) . ' from ' . $state->lastAccessIp
+                ? 'last access ' . date('Y-m-d H:i:s T', $state->lastAccessAt) . ' from ' . $state->lastAccessIp
                 : 'never';
-            $output->writeln($identifier . '  on since ' . date('Y-m-d H:i', $state->createdAt) . '  ' . $last);
+            $output->writeln($identifier . '  on since ' . date('Y-m-d H:i:s T', $state->createdAt) . '  ' . $last);
         }
 
         return Command::SUCCESS;

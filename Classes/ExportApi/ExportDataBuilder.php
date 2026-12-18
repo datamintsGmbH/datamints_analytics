@@ -30,6 +30,9 @@ class ExportDataBuilder
     /** @var array<int, array{title: ?string, deleted: bool}> */
     private array $pageRecords = [];
 
+    /** @var array<string, ?string> */
+    private array $pageTitles = [];
+
     public function __construct(
         private readonly ConnectionPool $connectionPool,
         private readonly SummaryRepository $summaryRepository,
@@ -44,6 +47,7 @@ class ExportDataBuilder
     {
         $this->routerUrls = [];
         $this->pageRecords = [];
+        $this->pageTitles = [];
         $this->labels = [];
         $this->origin = $this->siteOrigin($site) ?: rtrim((string)$requestOrigin, '/');
         $identifier = $site->getIdentifier();
@@ -163,7 +167,7 @@ class ExportDataBuilder
 
             $title = $hasContent
                 ? $this->label((string)$row['content_namespace'], (string)$row['content_identifier'])
-                : $this->pageRecord($pageId)['title'];
+                : $this->pageTitle($pageId, $language);
 
             $pages[] = [
                 'url' => $url,
@@ -242,6 +246,36 @@ class ExportDataBuilder
         }
 
         return $this->routerUrls[$key] = $url;
+    }
+
+    /**
+     * Title of the translated page record, falling back to the default language title.
+     */
+    private function pageTitle(int $pageId, int $language): ?string
+    {
+        $default = $this->pageRecord($pageId)['title'];
+        if ($language <= 0 || $default === null) {
+            return $default;
+        }
+        $key = $pageId . '/' . $language;
+        if (array_key_exists($key, $this->pageTitles)) {
+            return $this->pageTitles[$key];
+        }
+        $queryBuilder = $this->connectionPool->getQueryBuilderForTable('pages');
+        $queryBuilder->getRestrictions()->removeAll();
+        $title = $queryBuilder
+            ->select('title')
+            ->from('pages')
+            ->where(
+                $queryBuilder->expr()->eq('l10n_parent', $queryBuilder->createNamedParameter($pageId, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('sys_language_uid', $queryBuilder->createNamedParameter($language, Connection::PARAM_INT)),
+                $queryBuilder->expr()->eq('deleted', $queryBuilder->createNamedParameter(0, Connection::PARAM_INT)),
+            )
+            ->setMaxResults(1)
+            ->executeQuery()
+            ->fetchOne();
+
+        return $this->pageTitles[$key] = is_string($title) && $title !== '' ? $title : $default;
     }
 
     /**

@@ -269,4 +269,25 @@ class ExportDataBuilderTest extends FunctionalTestCase
         self::assertSame(['Label', 'Label', 'Label'], array_map(static fn(array $d): ?string => $d['pages'][0]['title'], $result['days']));
         self::assertSame(1, $resolver->calls);
     }
+
+    #[Test]
+    public function nonDefaultLanguagePageUsesTranslatedTitleWithFallback(): void
+    {
+        $this->pages();
+        $this->insert('pages', ['uid' => 120, 'pid' => 1, 'title' => 'Kontakt EN', 'slug' => '/contact', 'sys_language_uid' => 1, 'l10n_parent' => 12]);
+        $this->insert('pages', ['uid' => 121, 'pid' => 1, 'title' => 'Kontakt FR deleted', 'slug' => '/contact-fr', 'sys_language_uid' => 2, 'l10n_parent' => 12, 'deleted' => 1]);
+        $this->aggregated(0, 0);
+        $row = ['day' => $this->day(0), 'site_identifier' => 'main', 'page_id' => 12, 'url_path' => '/x', 'pageviews' => 1];
+        foreach ([0, 1, 2, 3] as $language) {
+            $this->insert('tx_analytics_summary_page', array_merge($row, ['language_uid' => $language, 'url_path' => '/x' . $language, 'pageviews' => 10 - $language]));
+        }
+
+        $pages = $this->subject()->build($this->site(), $this->date(0), $this->date(0))['days'][0]['pages'];
+        $titles = array_column($pages, 'title', 'language');
+
+        self::assertSame('Kontakt', $titles[0]);
+        self::assertSame('Kontakt EN', $titles[1]);
+        self::assertSame('Kontakt', $titles[2], 'deleted translation falls back to default title');
+        self::assertSame('Kontakt', $titles[3], 'missing translation falls back to default title');
+    }
 }

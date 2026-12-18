@@ -68,6 +68,15 @@ class ExportApiMiddleware implements MiddlewareInterface, LoggerAwareInterface
             return $this->error(405, 'Method not allowed', ['Allow' => 'GET']);
         }
         if (!$this->isHttps($request) && !Environment::getContext()->isDevelopment()) {
+            $plainToken = $this->extractToken($request);
+            if ($plainToken !== null && $this->access->verify($siteIdentifier, $plainToken)) {
+                // Never log the token itself.
+                $this->logger?->warning('Analytics export API: a valid token was sent over unencrypted HTTP and should be rotated', [
+                    'site' => $siteIdentifier,
+                    'ip' => $this->remoteAddress($request),
+                ]);
+            }
+
             return $this->error(403, 'HTTPS required');
         }
 

@@ -117,4 +117,15 @@ class ReferrerClassifierTest extends TestCase
             $this->subject->classify('https://www.example.com/a', 'www.example.com', 'chatgpt.com')
         );
     }
+
+    #[Test]
+    public function socialHostsMatchOnHostBoundary(): void
+    {
+        foreach (['t.co', 'x.com', 'www.x.com'] as $host) {
+            self::assertSame('social', $this->subject->classify('https://' . $host . '/a', 'www.example.com')['type'], $host);
+        }
+        foreach (['box.com', 'microsoft.com', 'dropbox.com', 'notx.com'] as $host) {
+            self::assertSame('external', $this->subject->classify('https://' . $host . '/a', 'www.example.com')['type'], $host);
+        }
+    }
 }

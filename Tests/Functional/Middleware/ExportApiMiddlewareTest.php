@@ -437,4 +437,71 @@ class ExportApiMiddlewareTest extends FunctionalTestCase
 
         self::assertSame(401, $this->call($this->withNormalizedParams($request))->getStatusCode());
     }
+
+    #[Test]
+    public function validTokenOverHttpLogsRotationWarningWithoutToken(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $subject = $this->subject();
+        $response = $this->call($this->request($token, scheme: 'http'), $subject);
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame('HTTPS required', json_decode((string)$response->getBody(), true)['error']);
+        self::assertCount(1, $this->logs);
+        self::assertStringStartsWith('warning ', $this->logs[0]);
+        self::assertStringContainsString('unencrypted', $this->logs[0]);
+        self::assertStringContainsString('rotated', $this->logs[0]);
+        self::assertStringNotContainsString($token, implode("\n", $this->logs));
+    }
+
+    #[Test]
+    public function invalidTokenOverHttpLogsNoUnencryptedWarning(): void
+    {
+        $this->access()->enable('main', 'tester');
+        $subject = $this->subject();
+        $response = $this->call($this->request('wrong-token', scheme: 'http'), $subject);
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame([], $this->logs);
+        self::assertSame(403, $this->call($this->request(null, scheme: 'http'), $subject)->getStatusCode());
+        self::assertSame([], $this->logs);
+    }
+
+    #[Test]
+    public function builderFailureReturnsJson500AndLogsError(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $builder = new class(
+            $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class),
+            $this->get(\Datamints\Analytics\Domain\Repository\SummaryRepository::class),
+            $this->get(\Datamints\Analytics\Service\AggregationState::class),
+            $this->get(\Datamints\Analytics\ContentContext\ContentContextResolverRegistry::class),
+        ) extends \Datamints\Analytics\ExportApi\ExportDataBuilder {
+            public function build(Site $site, \DateTimeImmutable $from, \DateTimeImmutable $to, ?string $requestOrigin = null): array
+            {
+                throw new \RuntimeException('boom');
+            }
+        };
+        $subject = new ExportApiMiddleware($this->access(), $builder, $this->get(\Datamints\Analytics\RateLimiter\RateLimitStorage::class), $this->get(\Datamints\Analytics\Service\VisitorHashService::class));
+        $this->logs = [];
+        $logs = &$this->logs;
+        $subject->setLogger(new class($logs) extends AbstractLogger {
+            public function __construct(private array &$logs) {}
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->logs[] = $level . ' ' . $message;
+            }
+        });
+
+        $response = $this->call($this->request($token), $subject);
+
+        self::assertSame(500, $response->getStatusCode());
+        self::assertSame('Internal error', json_decode((string)$response->getBody(), true)['error']);
+        self::assertSame('application/json; charset=utf-8', $response->getHeaderLine('Content-Type'));
+        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertCount(1, $this->logs);
+        self::assertStringStartsWith('error ', $this->logs[0]);
+        self::assertStringContainsString('boom', $this->logs[0]);
+        self::assertStringNotContainsString($token, $this->logs[0]);
+    }
 }

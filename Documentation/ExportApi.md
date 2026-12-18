@@ -54,7 +54,7 @@ curl -H "Authorization: Bearer <token>" \
   **ignored** (and therefore leads to 401).
 - `from`, `to`: dates in the format `YYYY-MM-DD`, both required, `from` <= `to`, at most
   **31 days** per call. Days are **UTC** days, exactly as aggregated.
-- HTTPS is required (exception: TYPO3 Development context).
+- HTTPS is required (exception: TYPO3 Development context). If a valid token is sent over plain HTTP, the request is still rejected with 403 and a warning is logged (without the token); rotate that token.
 - **Never put the token in the query string.** Web servers, proxies and CDNs log query
   strings; the token would end up in plain text in access logs. The API ignores it there anyway.
 - The response contains **every visited page per day**. On large sites with many pages (or many
