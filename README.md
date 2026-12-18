@@ -19,7 +19,8 @@ tracking, and all data stays in your own TYPO3 database.
 |---|---|---|
 | Page views, unique visitors | ✓ | – |
 | Bounce rate, entry and next pages | ✓ | adds "read" bounces (≥ 30 s active or ≥ 75 % scrolled) |
-| Referrers, devices, browsers, languages, bots | ✓ | – |
+| Referrers (incl. AI assistants), devices, browsers, languages, bots | ✓ | – |
+| Export API for daily figures (JSON, token, off by default) | ✓ | – |
 | New vs. returning visitors | ✓ | – |
 | Record titles for detail pages (news, products …) | ✓ | – |
 | Google Search Console data | ✓ (import) | – |
@@ -53,6 +54,12 @@ tracking, and all data stays in your own TYPO3 database.
   bounces and custom events from `data-analytics-event` attributes, measured only after consent
   with a small cookieless script ([Configuration](Documentation/Configuration.md#engagement-and-events),
   [Privacy](Documentation/Privacy.md#optional-engagement-and-event-tracking)).
+- **Export API (optional, off by default)**: a token-protected JSON interface with the aggregated
+  daily figures per site, enabled and revoked by administrators in the backend or on the command
+  line ([Export API](Documentation/ExportApi.md)).
+- **AI assistants as a referrer type**: visits from ChatGPT, Perplexity, Claude, Gemini and
+  similar assistants are reported as "AI assistant" instead of "external"
+  ([Export API](Documentation/ExportApi.md#referrer-type-ai-assistant)).
 - **Fits into the backend**: a KPI header above the page module (page views, visitors, bounce
   rate and active time for 7 or 30 days, with trends and markers for the days the page was
   changed), dashboard widgets and full dark mode support.
@@ -143,8 +150,9 @@ Details, including the installation from the TER: [Installation](Documentation/I
 | [Installation](Documentation/Installation.md) | Requirements, Composer and TER installation, scheduler tasks |
 | [Configuration](Documentation/Configuration.md) | Site configuration, extension configuration, excluded pages, engagement and consent modes |
 | [Backend](Documentation/Backend.md) | Analytics module incl. engagement section and events view, yearly report, page module, dashboard widgets |
+| [Export API](Documentation/ExportApi.md) | Optional token-protected JSON interface (off by default): enabling, token, calls, response format, security, AI assistant referrer type, upgrade wizards |
 | [Google Search Console](Documentation/SearchConsole.md) | Step-by-step connection via service account, backfill, troubleshooting |
-| [Privacy](Documentation/Privacy.md) | What is stored and what is not, visitor hashes, engagement tracking and consent, data deletion |
+| [Privacy](Documentation/Privacy.md) | What is stored and what is not, visitor hashes, engagement tracking and consent, export API, data deletion |
 | [Aggregation & data model](Documentation/DataModel.md) | How raw hits become statistics (incremental, per site), database tables |
 | [Extending](Documentation/Extending.md) | Own record titles for RouteEnhancer detail pages, events and own modules for the engagement script |
 | [Development](Documentation/Development.md) | Test data, running the tests (PHP and JavaScript), notes on the TYPO3 14 migration |

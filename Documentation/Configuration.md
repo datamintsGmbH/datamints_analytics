@@ -92,6 +92,11 @@ window.dmAnalytics.push(['consent', false]);  // stop, discard collected values
   configure `$GLOBALS['TYPO3_CONF_VARS']['SYS']['reverseProxyIP']` and `reverseProxySSL`,
   otherwise TYPO3 sees `http` and all beacons are dropped.
 
+- **Export API:** HTTPS detection, client IP, IP list and failed-attempt lock of the
+  [export API](ExportApi.md#reverse-proxy-cdn-and-the-authorization-header) rely on the same
+  `reverseProxyIP` / `reverseProxySSL` settings. Without them behind a proxy, every API call is
+  answered with 403 or all callers share the proxy's IP.
+
 ## Extension configuration
 
 *Admin Tools > Settings > Extension Configuration > datamints_analytics*, or in code via
