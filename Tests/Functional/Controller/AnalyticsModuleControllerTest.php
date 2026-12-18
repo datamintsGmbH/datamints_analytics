@@ -7,6 +7,7 @@ namespace Datamints\Analytics\Tests\Functional\Controller;
 use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\Controller\AnalyticsModuleController;
 use Datamints\Analytics\Domain\Repository\PageRepository;
+use Datamints\Analytics\ExportApi\ExportApiAccess;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
@@ -18,6 +19,7 @@ use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
@@ -583,6 +585,197 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringContainsString('Interne Seite', html_entity_decode($body));
         self::assertStringContainsString('www.google.de', $body);
         self::assertStringNotContainsString('own-site.example', $body);
+    }
+
+    #[Test]
+    public function apiViewShowsOffStatusAndMenuEntryForAdmin(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'api']))->getBody();
+
+        self::assertStringContainsString('Export API', $body);
+        self::assertStringContainsString('aus', $body);
+        self::assertStringContainsString('view=api', $body);
+        self::assertStringContainsString('/_analytics/api/v1/days', $body);
+    }
+
+    #[Test]
+    public function apiDestructiveButtonsAskForConfirmation(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        GeneralUtility::makeInstance(ExportApiAccess::class)->enable('site-a', 'admin');
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'api']))->getBody();
+
+        self::assertSame(1, preg_match('/<button[^>]*t3js-modal-trigger[^>]*data-content=[^>]*>\s*Neues Token erzeugen/s', $body));
+        self::assertSame(1, preg_match('/<button[^>]*t3js-modal-trigger[^>]*data-content=[^>]*>\s*Deaktivieren/s', $body));
+        self::assertSame(2, substr_count($body, 'data-button-ok-text='));
+        self::assertContains('@typo3/backend/modal.js', GeneralUtility::makeInstance(\TYPO3\CMS\Core\Page\AssetCollector::class)->getJavaScriptModules());
+    }
+
+    #[Test]
+    public function apiActivateWithValidFormTokenShowsTokenOnceAndPersistsAccess(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+
+        $body = (string)$subject->indexAction($this->createApiPostRequest('activate', 'site-a'))->getBody();
+
+        self::assertSame(1, preg_match('/analytics-api-token">([0-9a-f]{64})</', $body, $matches));
+        $state = GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a');
+        self::assertNotNull($state);
+        self::assertSame(hash('sha256', $matches[1]), $state->tokenHash);
+        self::assertStringNotContainsString($matches[1], $this->indexApiViewBody($subject));
+        self::assertStringNotContainsString($state->tokenHash, $this->indexApiViewBody($subject));
+    }
+
+    #[Test]
+    public function apiRotateShowsNewTokenAndInvalidatesOldOne(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        preg_match('/analytics-api-token">([0-9a-f]{64})</', (string)$subject->indexAction($this->createApiPostRequest('activate', 'site-a'))->getBody(), $first);
+        $created = (string)GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a')?->createdAt;
+        preg_match('/analytics-api-token">([0-9a-f]{64})</', (string)$subject->indexAction($this->createApiPostRequest('rotate', 'site-a', ['stateVersion' => $created]))->getBody(), $second);
+
+        self::assertNotSame($first[1], $second[1]);
+        self::assertSame(hash('sha256', $second[1]), GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a')?->tokenHash);
+    }
+
+    #[Test]
+    public function apiDeactivateRemovesAccess(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        GeneralUtility::makeInstance(ExportApiAccess::class)->enable('site-a', 'admin');
+
+        $subject->indexAction($this->createApiPostRequest('deactivate', 'site-a'));
+
+        self::assertNull(GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a'));
+    }
+
+    #[Test]
+    public function apiIpListIsSavedAndInvalidEntryShowsErrorWithoutChange(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $access = GeneralUtility::makeInstance(ExportApiAccess::class);
+        $access->enable('site-a', 'admin');
+
+        $subject->indexAction($this->createApiPostRequest('ips', 'site-a', ['allowedIps' => '203.0.113.5, 10.0.0.0/8']));
+        self::assertSame('203.0.113.5, 10.0.0.0/8', $access->get('site-a')?->allowedIps);
+
+        $response = $subject->indexAction($this->createApiPostRequest('ips', 'site-a', ['allowedIps' => 'not-an-ip']));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('not-an-ip', (string)$response->getBody());
+        self::assertSame('203.0.113.5, 10.0.0.0/8', $access->get('site-a')?->allowedIps);
+    }
+
+    #[Test]
+    public function apiPostWithoutOrWithWrongFormTokenChangesNothing(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $access = GeneralUtility::makeInstance(ExportApiAccess::class);
+
+        $subject->indexAction($this->createApiPostRequest('activate', 'site-a', ['formToken' => '']));
+        $subject->indexAction($this->createApiPostRequest('activate', 'site-a', ['formToken' => 'wrong']));
+        // a valid token for another action must not be accepted either
+        $otherToken = GeneralUtility::makeInstance(FormProtectionFactory::class)
+            ->createFromRequest($this->createBackendRequest())->generateToken('datamints_analytics_api', 'deactivate');
+        $subject->indexAction($this->createApiPostRequest('activate', 'site-a', ['formToken' => $otherToken]));
+
+        self::assertNull($access->get('site-a'));
+    }
+
+    #[Test]
+    public function apiPostForUnknownSiteChangesNothing(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+
+        $subject->indexAction($this->createApiPostRequest('activate', 'does-not-exist'));
+
+        self::assertNull(GeneralUtility::makeInstance(ExportApiAccess::class)->get('does-not-exist'));
+    }
+
+    #[Test]
+    public function apiViewAndPostAreNotAvailableForNonAdmins(): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/be_users.csv');
+        $backendUser = $this->setUpBackendUser(2);
+        $GLOBALS['LANG'] = GeneralUtility::makeInstance(LanguageServiceFactory::class)->createFromUserPreferences($backendUser);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+
+        $getBody = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'api']))->getBody();
+        $postBody = (string)$subject->indexAction($this->createApiPostRequest('activate', 'site-a'))->getBody();
+
+        self::assertStringNotContainsString('Export API', $getBody);
+        self::assertStringNotContainsString('view=api', $getBody);
+        self::assertStringNotContainsString('Export API', $postBody);
+        self::assertNull(GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a'));
+    }
+
+    #[Test]
+    public function apiReplayedRotateChangesNothing(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $oldClock = new class implements \Psr\Clock\ClockInterface {
+            public function now(): \DateTimeImmutable { return new \DateTimeImmutable('@1000000'); }
+        };
+        // enabled in the past, so a rotation really changes the version (createdAt)
+        (new ExportApiAccess(GeneralUtility::makeInstance(\TYPO3\CMS\Core\Registry::class), $this->getConnectionPool(), $oldClock))->enable('site-a', 'admin');
+        $access = GeneralUtility::makeInstance(ExportApiAccess::class);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $version = (string)$access->get('site-a')?->createdAt;
+        $request = $this->createApiPostRequest('rotate', 'site-a', ['stateVersion' => $version]);
+
+        $first = (string)$subject->indexAction($request)->getBody();
+        $hashAfterFirst = $access->get('site-a')?->tokenHash;
+        $second = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('analytics-api-token', $first);
+        self::assertSame($hashAfterFirst, $access->get('site-a')?->tokenHash);
+        self::assertStringContainsString('inzwischen geändert', $second);
+        self::assertStringNotContainsString('analytics-api-token', $second);
+    }
+
+    #[Test]
+    public function apiActivateOnActiveSiteIsRefused(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $access = GeneralUtility::makeInstance(ExportApiAccess::class);
+        $access->enable('site-a', 'admin');
+        $hash = $access->get('site-a')?->tokenHash;
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+
+        $body = (string)$subject->indexAction($this->createApiPostRequest('activate', 'site-a'))->getBody();
+
+        self::assertStringContainsString('bereits aktiv', $body);
+        self::assertStringNotContainsString('analytics-api-token', $body);
+        self::assertSame($hash, $access->get('site-a')?->tokenHash);
+    }
+
+    private function indexApiViewBody(AnalyticsModuleController $subject): string
+    {
+        return (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'api']))->getBody();
+    }
+
+    /**
+     * @param array<string,string> $overrides
+     */
+    private function createApiPostRequest(string $action, string $site, array $overrides = []): ServerRequest
+    {
+        $request = $this->createBackendRequest();
+        $formToken = GeneralUtility::makeInstance(FormProtectionFactory::class)
+            ->createFromRequest($request)->generateToken('datamints_analytics_api', $action);
+
+        return $request->withMethod('POST')->withQueryParams(['view' => 'api'])->withParsedBody(
+            array_merge(['action' => $action, 'site' => $site, 'formToken' => $formToken], $overrides)
+        );
     }
 
     private function createControllerWithSites(array $sites, array $siteByPageId = [], array $engagementSites = []): AnalyticsModuleController

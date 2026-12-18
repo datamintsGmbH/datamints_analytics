@@ -1427,6 +1427,31 @@ class SummaryRepository
             });
     }
 
+    /**
+     * Stores in every page row of the day the most frequent url_path of the raw
+     * events of that row (ties: alphabetically smallest). Returns the number of
+     * changed rows.
+     */
+    public function fillUrlPaths(int $day, string $siteIdentifier): int
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_summary_page');
+
+        return (int)$connection->executeStatement(
+            'UPDATE tx_analytics_summary_page s
+             SET s.url_path = COALESCE((
+                SELECT e.url_path FROM tx_analytics_event e
+                WHERE e.site_identifier = :site AND e.request_time BETWEEN :start AND :end AND e.is_bot = 0
+                    AND e.page_id = s.page_id AND e.language_uid = s.language_uid
+                    AND e.content_namespace <=> s.content_namespace AND e.content_identifier <=> s.content_identifier
+                GROUP BY e.url_path
+                ORDER BY COUNT(*) DESC, e.url_path ASC
+                LIMIT 1
+             ), s.url_path)
+             WHERE s.day = :day AND s.site_identifier = :site',
+            ['day' => $day, 'site' => $siteIdentifier, 'start' => $day, 'end' => $day + 86399]
+        );
+    }
+
     private function rebuildDayInCurrentTransaction(int $day, string $siteIdentifier): void
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
@@ -1453,6 +1478,7 @@ class SummaryRepository
              GROUP BY page_id, language_uid, content_namespace, content_identifier',
             $params
         );
+        $this->fillUrlPaths($day, $siteIdentifier);
 
         $connection->executeStatement(
             'DELETE FROM tx_analytics_summary_referrer WHERE day = :day AND site_identifier = :site',

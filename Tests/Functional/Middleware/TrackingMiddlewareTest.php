@@ -197,6 +197,24 @@ class TrackingMiddlewareTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function tracksAiReferrerFromUtmSourceWithoutReferer(): void
+    {
+        $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);
+
+        $subject->process(
+            $this->buildRequest(true)->withQueryParams(['utm_source' => 'chatgpt.com']),
+            $this->buildHandler()
+        );
+
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_analytics_event');
+        $row = $connection->select(['referrer_type', 'referrer_host', 'url_path'], 'tx_analytics_event')->fetchAssociative();
+
+        self::assertSame('ai', $row['referrer_type']);
+        self::assertSame('chatgpt.com', $row['referrer_host']);
+        self::assertSame('/news/example', $row['url_path']);
+    }
+
+    #[Test]
     public function tracksAStableVisitorHashThatDoesNotChangeBetweenRequests(): void
     {
         $subject = GeneralUtility::makeInstance(TrackingMiddleware::class);

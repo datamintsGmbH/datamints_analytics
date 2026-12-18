@@ -10,6 +10,12 @@ services:
   Datamints\Analytics\Controller\AnalyticsModuleController:
     public: true
 
+  Datamints\Analytics\ExportApi\ExportApiAccess:
+    public: true
+
+  Datamints\Analytics\ExportApi\ExportDataBuilder:
+    public: true
+
   Datamints\Analytics\Command\GenerateFakeDataCommand:
     tags:
       - name: 'console.command'
@@ -22,6 +28,20 @@ services:
       - name: 'console.command'
         command: 'analytics:gsc:import'
         description: 'Importiert Google Search Console Daten (täglich oder rückwirkend mit --backfill).'
+        schedulable: false
+
+  Datamints\Analytics\Command\ApiDisableCommand:
+    tags:
+      - name: 'console.command'
+        command: 'analytics:api:disable'
+        description: 'Disables the export API (and invalidates its token) for one site or all sites.'
+        schedulable: false
+
+  Datamints\Analytics\Command\ApiStatusCommand:
+    tags:
+      - name: 'console.command'
+        command: 'analytics:api:status'
+        description: 'Shows the export API state per site.'
         schedulable: false
 
   Datamints\Analytics\ContentContext\NewsContentContextResolver:

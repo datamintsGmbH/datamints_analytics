@@ -367,6 +367,7 @@ class GenerateFakeDataCommand extends Command
             ['type' => 'social', 'host' => 'www.instagram.com'],
             ['type' => 'external', 'host' => 'www.example.org'],
             ['type' => 'external', 'host' => 'www.arbeitsagentur.de'],
+            ['type' => 'ai', 'host' => 'chatgpt.com'],
         ];
     }
 }

@@ -65,6 +65,14 @@ year) and special peaks.
 
 ![Yearly report](Images/module-yearly-report.png)
 
+### Export API
+
+Administrators additionally get the view **Export API**. For each site it shows whether the
+[export API](ExportApi.md) is active, the endpoint URL, who enabled it and the last access, and
+offers **Aktivieren**, **Neues Token erzeugen**, **Deaktivieren** and a field for allowed IPs /
+CIDR ranges. The token is shown only once, right after enabling or renewing it. Other users do
+not see this view.
+
 ### Dark mode
 
 All views and charts follow the color scheme chosen in the backend user settings and switch live.

@@ -239,6 +239,49 @@ class AggregationTaskTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aggregationStoresMostFrequentUrlPath(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+
+        // The tracker stores the path without query string, so "/news/a?x" arrives as "/news/a".
+        foreach (['/news/a', '/news/a', '/news/a', '/news/a', '/en/news/a'] as $i => $path) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $day + 100 + $i, 'site_identifier' => 'main', 'page_id' => 8,
+                'language_uid' => $path === '/en/news/a' ? 1 : 0,
+                'url_path' => $path, 'visitor_hash' => 'hash-' . $i, 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            ]);
+        }
+
+        (new SummaryRepository())->rebuildDay($day, 'main');
+
+        $rows = $connection->executeQuery(
+            'SELECT language_uid, url_path FROM tx_analytics_summary_page ORDER BY language_uid'
+        )->fetchAllAssociative();
+        self::assertSame([
+            ['language_uid' => 0, 'url_path' => '/news/a'],
+            ['language_uid' => 1, 'url_path' => '/en/news/a'],
+        ], array_map(static fn(array $r): array => ['language_uid' => (int)$r['language_uid'], 'url_path' => $r['url_path']], $rows));
+    }
+
+    #[Test]
+    public function urlPathTieBreaksAlphabetically(): void
+    {
+        $day = (new \DateTimeImmutable('today'))->getTimestamp();
+        $connection = $this->getConnectionPool()->getConnectionForTable('tx_analytics_event');
+        foreach (['/b', '/a'] as $i => $path) {
+            $connection->insert('tx_analytics_event', [
+                'request_time' => $day + 100 + $i, 'site_identifier' => 'main', 'page_id' => 8, 'language_uid' => 0,
+                'url_path' => $path, 'visitor_hash' => 'hash-' . $i, 'referrer_type' => 'direct', 'device_type' => 'desktop',
+            ]);
+        }
+
+        (new SummaryRepository())->rebuildDay($day, 'main');
+
+        self::assertSame('/a', $connection->executeQuery('SELECT url_path FROM tx_analytics_summary_page')->fetchOne());
+    }
+
+    #[Test]
     public function rebuildDayExcludesBotEventsFromSummaryPage(): void
     {
         $day = (new \DateTimeImmutable('today'))->getTimestamp();

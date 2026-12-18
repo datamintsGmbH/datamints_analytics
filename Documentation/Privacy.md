@@ -51,6 +51,16 @@ run, `tx_analytics_event` grows without limit.
 Deletion runs per site based on the current site configuration. Data of a site that was removed
 from the configuration is no longer cleaned up automatically.
 
+## Export API
+
+The optional [export API](ExportApi.md) (off by default, enabled per site by an administrator)
+delivers only the **aggregated daily figures** (the `tx_analytics_summary_*` data): page views,
+visitors, entries, bounces and referrer channels per day and page. It delivers no raw hits, no
+visitor hashes and no IP addresses. The token is stored only as a hash. For protection against
+guessing, failed attempts are logged (site, IP, reason, never the token) and the rate limiter
+keeps a hash of the caller's IP for one hour. The IP and time of the last successful call are
+stored with the access entry and shown to administrators.
+
 ## Optional engagement and event tracking
 
 Time on page, scroll depth and custom events are **off by default**. They are switched on per site

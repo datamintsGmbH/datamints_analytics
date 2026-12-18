@@ -10,6 +10,8 @@ use Datamints\Analytics\ContentContext\ContentContextResolverRegistry;
 use Datamints\Analytics\Dashboard\DimensionLabels;
 use Datamints\Analytics\Domain\Repository\PageRepository;
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use Datamints\Analytics\ExportApi\ExportApiAccess;
+use Datamints\Analytics\Middleware\ExportApiMiddleware;
 use Datamints\Analytics\Service\AccessibleSiteResolver;
 use Datamints\Analytics\Service\PageRankingBuilder;
 use Datamints\Analytics\Service\SiteLabelResolver;
@@ -22,8 +24,10 @@ use TYPO3\CMS\Backend\Routing\UriBuilder;
 use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplate;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
+use TYPO3\CMS\Core\FormProtection\FormProtectionFactory;
 use TYPO3\CMS\Core\Page\PageRenderer;
 use TYPO3\CMS\Core\Site\SiteFinder;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 #[AsController]
 class AnalyticsModuleController
@@ -88,6 +92,10 @@ class AnalyticsModuleController
 
     private TrendBuilder $trendBuilder;
 
+    private ExportApiAccess $exportApiAccess;
+
+    private FormProtectionFactory $formProtectionFactory;
+
     public function __construct(
         ModuleTemplateFactory $moduleTemplateFactory,
         SummaryRepository $summaryRepository,
@@ -100,7 +108,9 @@ class AnalyticsModuleController
         UriBuilder $uriBuilder,
         PeakDetector $peakDetector,
         ComponentFactory $componentFactory,
-        ?TrendBuilder $trendBuilder = null
+        ?TrendBuilder $trendBuilder = null,
+        ?ExportApiAccess $exportApiAccess = null,
+        ?FormProtectionFactory $formProtectionFactory = null
     ) {
         $this->moduleTemplateFactory = $moduleTemplateFactory;
         $this->summaryRepository = $summaryRepository;
@@ -114,6 +124,8 @@ class AnalyticsModuleController
         $this->peakDetector = $peakDetector;
         $this->componentFactory = $componentFactory;
         $this->trendBuilder = $trendBuilder ?? new TrendBuilder();
+        $this->exportApiAccess = $exportApiAccess ?? GeneralUtility::makeInstance(ExportApiAccess::class);
+        $this->formProtectionFactory = $formProtectionFactory ?? GeneralUtility::makeInstance(FormProtectionFactory::class);
     }
 
     public function indexAction(ServerRequestInterface $request): ResponseInterface
@@ -122,10 +134,17 @@ class AnalyticsModuleController
         $moduleTemplate->setTitle('Analytics');
         $pageId = (int)($request->getQueryParams()['id'] ?? 0);
         $currentView = (string)($request->getQueryParams()['view'] ?? 'overview');
+        if ($currentView === 'api' && !$this->isAdmin()) {
+            // The export API is administered by admins only; others get no hint that the view exists.
+            $currentView = 'overview';
+        }
         $this->addViewMenu($moduleTemplate, $pageId, $currentView);
 
         if ($currentView === 'yearly') {
             return $this->renderYearlyReport($request, $moduleTemplate);
+        }
+        if ($currentView === 'api') {
+            return $this->renderApiView($request, $moduleTemplate, $pageId);
         }
         if ($currentView === 'events') {
             return $this->renderEventsView($request, $moduleTemplate, $pageId);
@@ -451,6 +470,116 @@ class AnalyticsModuleController
         );
     }
 
+    private function isAdmin(): bool
+    {
+        $beUser = $GLOBALS['BE_USER'] ?? null;
+
+        return $beUser !== null && $beUser->isAdmin();
+    }
+
+    /**
+     * Administration of the token protected export API (admins only). A POST carries one of the
+     * actions activate|rotate|deactivate|ips and is CSRF protected. A freshly generated clear
+     * text token only goes into the response of that very request - not into flash messages,
+     * the session, logs or URLs.
+     */
+    private function renderApiView(ServerRequestInterface $request, ModuleTemplate $moduleTemplate, int $pageId): ResponseInterface
+    {
+        $formProtection = $this->formProtectionFactory->createFromRequest($request);
+        $errors = [];
+        $messages = [];
+        $newToken = null;
+        $tokenSite = '';
+
+        if ($request->getMethod() === 'POST') {
+            $body = $request->getParsedBody();
+            $body = is_array($body) ? $body : [];
+            $action = (string)($body['action'] ?? '');
+            $siteIdentifier = (string)($body['site'] ?? '');
+            $knownSites = array_map(static fn ($site): string => $site->getIdentifier(), $this->siteFinder->getAllSites());
+
+            if (!in_array($action, ['activate', 'rotate', 'deactivate', 'ips'], true)
+                || !$formProtection->validateToken((string)($body['formToken'] ?? ''), 'datamints_analytics_api', $action)
+            ) {
+                $errors[] = 'Ungültiges Formular-Token. Bitte die Seite neu laden und es erneut versuchen.';
+            } elseif (!in_array($siteIdentifier, $knownSites, true)) {
+                $errors[] = 'Unbekannte Site.';
+            } else {
+                $user = (string)($GLOBALS['BE_USER']->user['username'] ?? '');
+                $current = $this->exportApiAccess->get($siteIdentifier);
+                try {
+                    switch ($action) {
+                        case 'activate':
+                            // The form token is a stateless HMAC and not consumed: a replayed or stale
+                            // POST must not silently replace a live token.
+                            if ($current !== null) {
+                                $errors[] = 'Die Schnittstelle ist bereits aktiv.';
+                                break;
+                            }
+                            $newToken = $this->exportApiAccess->enable($siteIdentifier, $user);
+                            $tokenSite = $siteIdentifier;
+                            break;
+                        case 'rotate':
+                            // Only rotate the state the admin was looking at (replay / second tab protection).
+                            if ($current === null || (string)$current->createdAt !== (string)($body['stateVersion'] ?? '')) {
+                                $errors[] = 'Der Zugang wurde inzwischen geändert. Bitte die Seite neu laden.';
+                                break;
+                            }
+                            $newToken = $this->exportApiAccess->rotate($siteIdentifier, $user);
+                            $tokenSite = $siteIdentifier;
+                            break;
+                        case 'deactivate':
+                            $this->exportApiAccess->disable($siteIdentifier);
+                            $messages[] = 'Die Schnittstelle wurde deaktiviert.';
+                            break;
+                        case 'ips':
+                            $this->exportApiAccess->setAllowedIps($siteIdentifier, (string)($body['allowedIps'] ?? ''));
+                            $messages[] = 'Die IP-Liste wurde gespeichert.';
+                            break;
+                    }
+                } catch (\InvalidArgumentException | \RuntimeException $exception) {
+                    $errors[] = $exception->getMessage();
+                }
+            }
+        }
+
+        $labels = (new SiteLabelResolver($this->siteFinder))->getLabels(
+            array_map(static fn ($site): string => $site->getIdentifier(), $this->siteFinder->getAllSites())
+        );
+        $sites = [];
+        foreach ($this->siteFinder->getAllSites() as $site) {
+            $identifier = $site->getIdentifier();
+            $base = $site->getBase();
+            $origin = $base->getHost() !== ''
+                ? ($base->getScheme() !== '' ? $base->getScheme() : 'https') . '://' . $base->getHost() . ($base->getPort() ? ':' . $base->getPort() : '')
+                : rtrim((string)$request->getUri()->withPath('')->withQuery('')->withFragment(''), '/');
+            $state = $this->exportApiAccess->get($identifier);
+            $sites[] = [
+                'identifier' => $identifier,
+                'label' => $labels[$identifier] ?? $identifier,
+                'endpoint' => $origin . ExportApiMiddleware::endpointPath($site),
+                'state' => $state,
+                'newToken' => $tokenSite === $identifier ? $newToken : null,
+                'formTokens' => [
+                    'activate' => $formProtection->generateToken('datamints_analytics_api', 'activate'),
+                    'rotate' => $formProtection->generateToken('datamints_analytics_api', 'rotate'),
+                    'deactivate' => $formProtection->generateToken('datamints_analytics_api', 'deactivate'),
+                    'ips' => $formProtection->generateToken('datamints_analytics_api', 'ips'),
+                ],
+            ];
+        }
+
+        $moduleTemplate->assignMultiple([
+            'sites' => $sites,
+            'errors' => $errors,
+            'messages' => $messages,
+            'formAction' => (string)$this->uriBuilder->buildUriFromRoute('web_analytics', ['id' => $pageId, 'view' => 'api']),
+        ]);
+        $this->addModuleAssets(false);
+
+        return $moduleTemplate->renderResponse('AnalyticsModule/Api');
+    }
+
     private function addViewMenu(ModuleTemplate $moduleTemplate, int $pageId, string $currentView): void
     {
         $menuRegistry = $moduleTemplate->getDocHeaderComponent()->getMenuRegistry();
@@ -459,6 +588,9 @@ class AnalyticsModuleController
         $views = ['overview' => 'Übersicht', 'yearly' => 'Jahresbericht'];
         if ($currentView === 'events' || $this->hasEventsView()) {
             $views['events'] = 'Events';
+        }
+        if ($this->isAdmin()) {
+            $views['api'] = 'Export API';
         }
         foreach ($views as $key => $label) {
             $menuItem = $this->componentFactory->createMenuItem()
