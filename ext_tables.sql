@@ -45,6 +45,7 @@ CREATE TABLE tx_analytics_summary_page (
 	language_uid int(11) NOT NULL DEFAULT 0,
 	content_namespace varchar(100) DEFAULT NULL,
 	content_identifier varchar(255) DEFAULT NULL,
+	url_path varchar(2048) NOT NULL DEFAULT '',
 	pageviews int(11) unsigned NOT NULL DEFAULT 0,
 	unique_visitors int(11) unsigned NOT NULL DEFAULT 0,
 	engaged_views int(11) unsigned NOT NULL DEFAULT 0,

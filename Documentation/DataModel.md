@@ -50,7 +50,7 @@ The median of the active time is calculated in PHP per page and day. `engaged_ms
 | `tx_analytics_event` | Raw data, one row per page view (deleted after `retentionDays`) |
 | `tx_analytics_custom_event` | Raw data of custom events (optional engagement tracking), one row per event with a reference to the page view (deleted after `retentionDays`) |
 | `tx_analytics_summary_site` | Page views and unique visitors per day and site, plus measured visitors, engaged views and visitors with an event |
-| `tx_analytics_summary_page` | Page views and unique visitors per day, page, language and RouteEnhancer context, plus engagement: engaged views, active time (sum, median), scroll steps 25/50/75/100 and measured visitors |
+| `tx_analytics_summary_page` | Page views and unique visitors per day, page, language and RouteEnhancer context (with the most frequent URL path `url_path` of the row), plus engagement: engaged views, active time (sum, median), scroll steps 25/50/75/100 and measured visitors |
 | `tx_analytics_summary_custom_event` | Custom events per day, page, category and name: hits and unique visitors |
 | `tx_analytics_summary_referrer` | Hits per referrer type and host |
 | `tx_analytics_summary_device` | Hits per device type (`desktop`, `mobile`, `tablet`) |
