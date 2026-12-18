@@ -602,6 +602,20 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function apiDestructiveButtonsAskForConfirmation(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        GeneralUtility::makeInstance(ExportApiAccess::class)->enable('site-a', 'admin');
+
+        $body = (string)$subject->indexAction($this->createBackendRequest()->withQueryParams(['view' => 'api']))->getBody();
+
+        self::assertSame(1, preg_match('/<button[^>]*t3js-modal-trigger[^>]*data-content=[^>]*>\s*Neues Token erzeugen/s', $body));
+        self::assertSame(1, preg_match('/<button[^>]*t3js-modal-trigger[^>]*data-content=[^>]*>\s*Deaktivieren/s', $body));
+        self::assertSame(2, substr_count($body, 'data-button-ok-text='));
+    }
+
+    #[Test]
     public function apiActivateWithValidFormTokenShowsTokenOnceAndPersistsAccess(): void
     {
         $this->setUpBackendUserAndLanguageService();

@@ -55,6 +55,11 @@ curl -H "Authorization: Bearer <token>" \
 - `from`, `to`: dates in the format `YYYY-MM-DD`, both required, `from` <= `to`, at most
   **31 days** per call. Days are **UTC** days, exactly as aggregated.
 - HTTPS is required (exception: TYPO3 Development context).
+- **Never put the token in the query string.** Web servers, proxies and CDNs log query
+  strings; the token would end up in plain text in access logs. The API ignores it there anyway.
+- The response contains **every visited page per day**. On large sites with many pages (or many
+  detail records) a 31-day request can become very large and slow; request **shorter ranges**
+  (for example 7 days) and page through them.
 
 The response carries `Cache-Control: no-store` and `X-Robots-Tag: noindex`.
 
@@ -148,6 +153,7 @@ All errors are JSON: `{"error": "…"}`.
 | 403 | The request does not use HTTPS (except in TYPO3 Development context), or the client IP is not in the IP list. |
 | 405 | Method other than `GET` (header `Allow: GET`). |
 | 429 | Too many failed attempts (locked) or too many calls (header `Retry-After` in seconds). |
+| 500 | The export failed internally (details in the TYPO3 log). Body: `{"error": "Internal error"}`. |
 
 When the API is off for the site, the URL is not answered by the API at all (normal 404).
 
@@ -202,6 +208,8 @@ Visits that come from AI assistants are reported as their own referrer type `ai`
 - **Fallback**: if there is no referrer (many assistants strip it) and the URL has
   `?utm_source=<host>` with one of the hosts above (e.g. `utm_source=chatgpt.com`), the visit
   is counted as `ai`. A referrer, if present, always wins.
+- `utm_source` can be set by **anyone** who builds a link. Attribution to `ai` via `utm_source`
+  is therefore a hint, not proof.
 
 ## Upgrade wizards
 
@@ -212,6 +220,14 @@ After updating, run the upgrade wizards (*Admin Tools > Upgrade > Upgrade Wizard
 |---|---|
 | `datamintsAnalytics_aiReferrer` | Reclassifies existing referrers of AI assistants from `external` to `ai` in the raw events and the referrer summary. |
 | `datamintsAnalytics_summaryUrlPath` | Fills the new URL path of the daily page rows. Only possible for days whose raw data still exists (within `retentionDays`); older rows keep an empty path and get their URL from the router. |
+
+The AI wizard only changes rows classified `external`. Historic rows that were classified
+`search` (for example `gemini.google.com`, which the former `google.` search match caught) are
+**not** changed and stay in `search`.
+
+Note on social referrers: `t.co` and `x.com` are now matched as exact hosts (or subdomains)
+instead of by substring. Hosts that only contained these strings are no longer `social`, so
+social and external trends can show a step from the update date on.
 
 Neither wizard re-aggregates anything. Existing daily figures are only reclassified or
 supplemented, not recalculated.

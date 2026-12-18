@@ -37,13 +37,13 @@ class ExportDataBuilderTest extends FunctionalTestCase
         return new \DateTimeImmutable(gmdate('Y-m-d', $this->day($n)), new \DateTimeZone('UTC'));
     }
 
-    private function site(string $identifier = 'main'): Site
+    private function site(string $identifier = 'main', string $base = 'https://www.example.com/'): Site
     {
         $configPath = Environment::getConfigPath() . '/sites/' . $identifier;
         GeneralUtility::mkdir_deep($configPath);
         file_put_contents($configPath . '/config.yaml', Yaml::dump([
             'rootPageId' => 1,
-            'base' => 'https://www.example.com/',
+            'base' => $base,
             'languages' => [[
                 'languageId' => 0, 'title' => 'Deutsch', 'locale' => 'de_DE.UTF-8', 'base' => '/', 'enabled' => true,
             ]],
@@ -214,5 +214,59 @@ class ExportDataBuilderTest extends FunctionalTestCase
         self::assertSame([], $day['pages']);
         self::assertSame([], $day['entry_pages']);
         self::assertSame(0, $day['channels']['ai']);
+    }
+
+    #[Test]
+    public function hostLessSiteBaseUsesRequestOriginForAllUrls(): void
+    {
+        $this->pages();
+        $this->aggregated(0, 0);
+        $row = ['day' => $this->day(0), 'site_identifier' => 'main', 'language_uid' => 0, 'pageviews' => 1];
+        $this->insert('tx_analytics_summary_page', array_merge($row, ['page_id' => 12, 'url_path' => '/stored']));
+        $this->insert('tx_analytics_summary_page', array_merge($row, ['page_id' => 12, 'pageviews' => 2]));
+        $this->insert('tx_analytics_summary_bounce', ['day' => $this->day(0), 'site_identifier' => 'main', 'page_id' => 12, 'sessions' => 4, 'bounces' => 2]);
+
+        $result = $this->subject()->build($this->site('main', '/'), $this->date(0), $this->date(0), 'https://www.example.com');
+        $day = $result['days'][0];
+
+        self::assertSame('https://www.example.com/', $result['base']);
+        self::assertSame(['https://www.example.com/kontakt', 'https://www.example.com/stored'], array_column($day['pages'], 'url'));
+        self::assertSame('https://www.example.com/kontakt', $day['entry_pages'][0]['url']);
+    }
+
+    #[Test]
+    public function labelIsResolvedOncePerRecordWithinOneBuild(): void
+    {
+        $this->pages();
+        $this->aggregated(0, 2);
+        for ($n = 0; $n <= 2; $n++) {
+            $this->insert('tx_analytics_summary_page', [
+                'day' => $this->day($n), 'site_identifier' => 'main', 'page_id' => 12, 'language_uid' => 0,
+                'content_namespace' => 'counting', 'content_identifier' => 'x:1', 'pageviews' => 1,
+            ]);
+        }
+        $resolver = new class implements \Datamints\Analytics\ContentContext\ContentContextResolverInterface {
+            public int $calls = 0;
+            public function supports(string $pluginNamespace): bool
+            {
+                return $pluginNamespace === 'counting';
+            }
+            public function resolveLabel(string $pluginNamespace, string $identifier): ?string
+            {
+                $this->calls++;
+                return 'Label';
+            }
+        };
+        $subject = new ExportDataBuilder(
+            $this->get(ConnectionPool::class),
+            $this->get(\Datamints\Analytics\Domain\Repository\SummaryRepository::class),
+            $this->get(AggregationState::class),
+            new \Datamints\Analytics\ContentContext\ContentContextResolverRegistry([$resolver]),
+        );
+
+        $result = $subject->build($this->site(), $this->date(0), $this->date(2));
+
+        self::assertSame(['Label', 'Label', 'Label'], array_map(static fn(array $d): ?string => $d['pages'][0]['title'], $result['days']));
+        self::assertSame(1, $resolver->calls);
     }
 }

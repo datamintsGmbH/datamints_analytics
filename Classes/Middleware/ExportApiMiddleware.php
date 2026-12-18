@@ -112,13 +112,25 @@ class ExportApiMiddleware implements MiddlewareInterface, LoggerAwareInterface
         $this->access->recordAccess($siteIdentifier, $token, $ip);
 
         try {
-            $data = $this->dataBuilder->build($site, $range[0], $range[1]);
+            return $this->json(200, $this->dataBuilder->build($site, $range[0], $range[1], $this->requestOrigin($request)));
         } catch (\Throwable $exception) {
             $this->logger?->error('Analytics export failed: ' . $exception->getMessage(), ['exception' => $exception]);
             return $this->error(500, 'Internal error');
         }
+    }
 
-        return $this->json(200, $data);
+    private function requestOrigin(ServerRequestInterface $request): string
+    {
+        $normalizedParams = $request->getAttribute('normalizedParams');
+        if ($normalizedParams !== null) {
+            $host = rtrim($normalizedParams->getRequestHost(), '/');
+            if (parse_url($host, PHP_URL_HOST) !== null) {
+                return $host;
+            }
+        }
+        $uri = $request->getUri();
+
+        return $uri->getScheme() . '://' . $uri->getHost() . ($uri->getPort() !== null ? ':' . $uri->getPort() : '');
     }
 
     private function isHttps(ServerRequestInterface $request): bool
@@ -150,7 +162,7 @@ class ExportApiMiddleware implements MiddlewareInterface, LoggerAwareInterface
         if ($header === '') {
             $header = (string)($server['HTTP_AUTHORIZATION'] ?? $server['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
         }
-        if (preg_match('/^bearer ([^\s]+)$/i', $header, $matches) !== 1) {
+        if (preg_match('/^bearer ([^\s]+)\z/i', $header, $matches) !== 1) {
             return null;
         }
 
@@ -223,7 +235,7 @@ class ExportApiMiddleware implements MiddlewareInterface, LoggerAwareInterface
     private function json(int $status, array $data, array $headers = []): ResponseInterface
     {
         $response = new Response('php://temp', $status);
-        $response->getBody()->write(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $response->getBody()->write(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
         $response = $response
             ->withHeader('Content-Type', 'application/json; charset=utf-8')
             ->withHeader('Cache-Control', 'no-store')

@@ -180,6 +180,8 @@ The backend module and the widgets are currently available in **German** only.
 - Pages delivered entirely from a cache in front of TYPO3 (static file cache, CDN) never reach
   the middleware and are not counted.
 - Identical IP and user agent (e.g. identical devices behind one NAT) count as one visitor.
+- The referrer classification of `t.co` / `x.com` now uses exact host matching (no substring
+  match), so social / external trends can show a step from the update date on.
 
 ## License
 

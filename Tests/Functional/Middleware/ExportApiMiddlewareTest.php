@@ -25,9 +25,9 @@ class ExportApiMiddlewareTest extends FunctionalTestCase
     protected array $coreExtensionsToLoad = ['dashboard', 'scheduler'];
     protected array $testExtensionsToLoad = ['typo3conf/ext/datamints_analytics'];
 
-    private function site(): Site
+    private function site(string $base = 'https://www.example.com/'): Site
     {
-        return new Site('main', 1, ['base' => 'https://www.example.com/']);
+        return new Site('main', 1, ['base' => $base]);
     }
 
     private function access(): ExportApiAccess
@@ -381,5 +381,60 @@ class ExportApiMiddlewareTest extends FunctionalTestCase
         $new = $this->access()->rotate('main', 'tester');
         self::assertSame(401, $this->call($this->request($old))->getStatusCode());
         self::assertSame(200, $this->call($this->request($new))->getStatusCode());
+    }
+
+    #[Test]
+    public function hostLessSiteReturnsAbsoluteUrlsFromRequestOrigin(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $day = 1_767_225_600; // 2026-01-01 UTC
+        $connection = $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class);
+        $connection->getConnectionForTable('tx_analytics_summary_site')->insert('tx_analytics_summary_site', ['day' => $day, 'site_identifier' => 'main', 'pageviews' => 1]);
+        $connection->getConnectionForTable('tx_analytics_summary_page')->insert('tx_analytics_summary_page', ['day' => $day, 'site_identifier' => 'main', 'page_id' => 12, 'language_uid' => 0, 'url_path' => '/kontakt', 'pageviews' => 1]);
+        $this->get(\TYPO3\CMS\Core\Registry::class)->set('datamints_analytics', \Datamints\Analytics\Service\AggregationState::registryKey('main'), $day + 86400);
+
+        $request = $this->request($token, 'from=2026-01-01&to=2026-01-01')->withAttribute('site', $this->site('/'));
+        $response = $this->call($request);
+
+        self::assertSame(200, $response->getStatusCode());
+        $data = json_decode((string)$response->getBody(), true);
+        self::assertSame('https://www.example.com/', $data['base']);
+        self::assertSame('https://www.example.com/kontakt', $data['days'][0]['pages'][0]['url']);
+    }
+
+    #[Test]
+    public function invalidUtf8InDataDoesNotEscapeAsException(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $builder = new class(
+            $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class),
+            $this->get(\Datamints\Analytics\Domain\Repository\SummaryRepository::class),
+            $this->get(\Datamints\Analytics\Service\AggregationState::class),
+            $this->get(\Datamints\Analytics\ContentContext\ContentContextResolverRegistry::class),
+        ) extends \Datamints\Analytics\ExportApi\ExportDataBuilder {
+            public function build(Site $site, \DateTimeImmutable $from, \DateTimeImmutable $to, ?string $requestOrigin = null): array
+            {
+                return ['days' => [['pages' => [['title' => "Bad \xB1 title"]]]]];
+            }
+        };
+        $subject = new ExportApiMiddleware($this->access(), $builder, $this->get(\Datamints\Analytics\RateLimiter\RateLimitStorage::class), $this->get(\Datamints\Analytics\Service\VisitorHashService::class));
+
+        $response = $this->call($this->request($token), $subject);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame("Bad \u{FFFD} title", json_decode((string)$response->getBody(), true)['days'][0]['pages'][0]['title']);
+    }
+
+    #[Test]
+    public function rejectsBearerTokenWithTrailingNewline(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $request = (new ServerRequest('https://www.example.com/_analytics/api/v1/days?from=2026-01-01&to=2026-01-01', 'GET', 'php://temp', [], [
+            'REMOTE_ADDR' => self::IP,
+            'HTTPS' => 'on',
+            'HTTP_AUTHORIZATION' => "Bearer " . $token . "\n",
+        ]))->withAttribute('site', $this->site())->withQueryParams(['from' => '2026-01-01', 'to' => '2026-01-01']);
+
+        self::assertSame(401, $this->call($this->withNormalizedParams($request))->getStatusCode());
     }
 }

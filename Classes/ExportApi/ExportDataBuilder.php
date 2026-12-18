@@ -22,6 +22,11 @@ class ExportDataBuilder
     /** @var array<string, ?string> */
     private array $routerUrls = [];
 
+    /** @var array<string, ?string> */
+    private array $labels = [];
+
+    private string $origin = '';
+
     /** @var array<int, array{title: ?string, deleted: bool}> */
     private array $pageRecords = [];
 
@@ -32,14 +37,19 @@ class ExportDataBuilder
         private readonly ContentContextResolverRegistry $contentContextResolverRegistry,
     ) {}
 
-    public function build(Site $site, \DateTimeImmutable $from, \DateTimeImmutable $to): array
+    /**
+     * @param ?string $requestOrigin scheme://host[:port] of the current request, used when the site base has no host
+     */
+    public function build(Site $site, \DateTimeImmutable $from, \DateTimeImmutable $to, ?string $requestOrigin = null): array
     {
         $this->routerUrls = [];
         $this->pageRecords = [];
+        $this->labels = [];
+        $this->origin = $this->siteOrigin($site) ?: rtrim((string)$requestOrigin, '/');
         $identifier = $site->getIdentifier();
         $dataSince = $this->summaryRepository->getEarliestAggregatedDay([$identifier]);
         $lastDay = $this->aggregationState->lastCompleteDay($identifier);
-        $base = rtrim((string)$site->getBase(), '/') . '/';
+        $base = $this->origin . rtrim($site->getBase()->getPath(), '/') . '/';
 
         $result = [
             'api_version' => 1,
@@ -144,7 +154,7 @@ class ExportDataBuilder
             $path = (string)($row['url_path'] ?? '');
 
             if ($path !== '') {
-                $url = $this->origin($site) . $path;
+                $url = $this->origin . $path;
             } elseif (!$hasContent) {
                 $url = $this->routerUrl($site, $pageId, $language);
             } else {
@@ -152,7 +162,7 @@ class ExportDataBuilder
             }
 
             $title = $hasContent
-                ? $this->contentContextResolverRegistry->resolveLabel((string)$row['content_namespace'], (string)$row['content_identifier'])
+                ? $this->label((string)$row['content_namespace'], (string)$row['content_identifier'])
                 : $this->pageRecord($pageId)['title'];
 
             $pages[] = [
@@ -193,7 +203,17 @@ class ExportDataBuilder
         return $entries;
     }
 
-    private function origin(Site $site): string
+    private function label(string $namespace, string $identifier): ?string
+    {
+        $key = $namespace . "\0" . $identifier;
+        if (!array_key_exists($key, $this->labels)) {
+            $this->labels[$key] = $this->contentContextResolverRegistry->resolveLabel($namespace, $identifier);
+        }
+
+        return $this->labels[$key];
+    }
+
+    private function siteOrigin(Site $site): string
     {
         $base = $site->getBase();
         if ($base->getHost() === '') {
@@ -213,6 +233,9 @@ class ExportDataBuilder
         if ($this->pageRecord($pageId)['deleted'] === false) {
             try {
                 $url = (string)$site->getRouter()->generateUri($pageId, ['_language' => $language]);
+                if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+                    $url = $this->origin . $url;
+                }
             } catch (\Throwable) {
                 $url = null;
             }

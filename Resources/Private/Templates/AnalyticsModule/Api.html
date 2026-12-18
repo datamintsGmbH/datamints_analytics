@@ -77,13 +77,13 @@
                                     <input type="hidden" name="site" value="{site.identifier}">
                                     <input type="hidden" name="formToken" value="{site.formTokens.rotate}">
                                     <input type="hidden" name="stateVersion" value="{site.state.createdAt}">
-                                    <button type="submit" class="btn btn-default">Neues Token erzeugen</button>
+                                    <button type="submit" class="btn btn-default t3js-modal-trigger" data-title="Neues Token erzeugen" data-content="Das bisherige Token wird sofort ungültig. Angebundene Dienste (z. B. das SEO-Tool) funktionieren erst wieder mit dem neuen Token." data-severity="warning" data-button-close-text="Abbrechen" data-button-ok-text="Neues Token erzeugen">Neues Token erzeugen</button>
                                 </form>
                                 <form action="{formAction}" method="post">
                                     <input type="hidden" name="action" value="deactivate">
                                     <input type="hidden" name="site" value="{site.identifier}">
                                     <input type="hidden" name="formToken" value="{site.formTokens.deactivate}">
-                                    <button type="submit" class="btn btn-danger">Deaktivieren</button>
+                                    <button type="submit" class="btn btn-danger t3js-modal-trigger" data-title="Export API deaktivieren" data-content="Die Schnittstelle wird sofort abgeschaltet und das Token gelöscht. Angebundene Dienste verlieren den Zugriff." data-severity="warning" data-button-close-text="Abbrechen" data-button-ok-text="Deaktivieren">Deaktivieren</button>
                                 </form>
                             </div>
                         </f:then>
