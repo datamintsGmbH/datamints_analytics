@@ -12,6 +12,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\AbstractLogger;
 use TYPO3\CMS\Core\Cache\CacheManager;
+use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Site\Entity\Site;
@@ -42,8 +43,12 @@ class ExportApiMiddlewareTest extends FunctionalTestCase
         string $path = '/_analytics/api/v1/days',
         string $scheme = 'https'
     ): ServerRequestInterface {
-        $request = (new ServerRequest($scheme . '://www.example.com' . $path . '?' . $query, $method, 'php://temp', [], ['REMOTE_ADDR' => $ip]))
-            ->withAttribute('site', $this->site());
+        $request = $this->withNormalizedParams(
+            new ServerRequest($scheme . '://www.example.com' . $path . '?' . $query, $method, 'php://temp', [], [
+                'REMOTE_ADDR' => $ip,
+                'HTTPS' => $scheme === 'https' ? 'on' : 'off',
+            ])
+        )->withAttribute('site', $this->site());
         parse_str($query, $params);
         $request = $request->withQueryParams($params);
         if ($token !== null) {
@@ -51,6 +56,14 @@ class ExportApiMiddlewareTest extends FunctionalTestCase
         }
 
         return $request;
+    }
+
+    /**
+     * Like the TYPO3 request bootstrap: the production path reads scheme and client IP from normalizedParams.
+     */
+    private function withNormalizedParams(ServerRequestInterface $request, ?array $sysConfig = null): ServerRequestInterface
+    {
+        return $request->withAttribute('normalizedParams', NormalizedParams::createFromRequest($request, $sysConfig));
     }
 
     private function handler(): RequestHandlerInterface
@@ -144,9 +157,90 @@ class ExportApiMiddlewareTest extends FunctionalTestCase
 
         $request = (new ServerRequest('https://www.example.com/_analytics/api/v1/days?from=2026-01-01&to=2026-01-01', 'GET', 'php://temp', [], [
             'REMOTE_ADDR' => self::IP,
+            'HTTPS' => 'on',
             'REDIRECT_HTTP_AUTHORIZATION' => 'Bearer ' . $token,
         ]))->withAttribute('site', $this->site())->withQueryParams(['from' => '2026-01-01', 'to' => '2026-01-01']);
+        self::assertSame(200, $this->call($this->withNormalizedParams($request))->getStatusCode());
+    }
+
+    #[Test]
+    public function fallbacksWithoutNormalizedParamsStillWork(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $request = $this->request($token)->withAttribute('normalizedParams', null);
         self::assertSame(200, $this->call($request)->getStatusCode());
+        self::assertSame(403, $this->call($this->request($token, scheme: 'http')->withAttribute('normalizedParams', null))->getStatusCode());
+    }
+
+    #[Test]
+    public function httpsIsDecidedByNormalizedParamsNotUriScheme(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        // URI says http, server params say https (e.g. TLS terminated by the web server): accepted.
+        $request = $this->withNormalizedParams(
+            (new ServerRequest('http://www.example.com/_analytics/api/v1/days', 'GET', 'php://temp', [], ['REMOTE_ADDR' => self::IP, 'HTTPS' => 'on']))
+                ->withAttribute('site', $this->site())
+                ->withQueryParams(['from' => '2026-01-01', 'to' => '2026-01-01'])
+                ->withHeader('Authorization', 'Bearer ' . $token)
+        );
+        self::assertSame(200, $this->call($request)->getStatusCode());
+        // URI says https, server params say plain http: rejected.
+        $request = $this->withNormalizedParams(
+            (new ServerRequest('https://www.example.com/_analytics/api/v1/days', 'GET', 'php://temp', [], ['REMOTE_ADDR' => self::IP, 'HTTPS' => 'off']))
+                ->withAttribute('site', $this->site())
+                ->withQueryParams(['from' => '2026-01-01', 'to' => '2026-01-01'])
+                ->withHeader('Authorization', 'Bearer ' . $token)
+        );
+        self::assertSame(403, $this->call($request)->getStatusCode());
+    }
+
+    #[Test]
+    public function behindTrustedProxyUsesForwardedHttpsAndClientIp(): void
+    {
+        $token = $this->access()->enable('main', 'tester');
+        $this->access()->setAllowedIps('main', '198.51.100.7');
+        $sys = ['reverseProxyIP' => '10.0.0.1', 'reverseProxyHeaderMultiValue' => 'first', 'reverseProxySSL' => '10.0.0.1'];
+        $proxied = function (string $clientIp, string $remote = '10.0.0.1') use ($token, $sys): ServerRequestInterface {
+            return $this->withNormalizedParams(
+                (new ServerRequest('http://www.example.com/_analytics/api/v1/days', 'GET', 'php://temp', [], [
+                    'REMOTE_ADDR' => $remote,
+                    'HTTP_X_FORWARDED_FOR' => $clientIp,
+                ]))
+                    ->withAttribute('site', $this->site())
+                    ->withQueryParams(['from' => '2026-01-01', 'to' => '2026-01-01'])
+                    ->withHeader('Authorization', 'Bearer ' . $token),
+                $sys
+            );
+        };
+        // Trusted proxy, forwarded client is on the allow list, connection counts as HTTPS.
+        self::assertSame(200, $this->call($proxied('198.51.100.7'))->getStatusCode());
+        // The proxy's own address is not what the allow list is checked against.
+        self::assertSame(403, $this->call($proxied('203.0.113.77'))->getStatusCode());
+        // An untrusted peer cannot spoof X-Forwarded-For (and is plain http).
+        self::assertSame(403, $this->call($proxied('198.51.100.7', '192.0.2.9'))->getStatusCode());
+    }
+
+    #[Test]
+    public function failureLockKeyUsesForwardedClientIp(): void
+    {
+        $this->access()->enable('main', 'tester');
+        $sys = ['reverseProxyIP' => '10.0.0.1', 'reverseProxyHeaderMultiValue' => 'first', 'reverseProxySSL' => '10.0.0.1'];
+        $attempt = fn(string $clientIp): ResponseInterface => $this->call($this->withNormalizedParams(
+            (new ServerRequest('http://www.example.com/_analytics/api/v1/days', 'GET', 'php://temp', [], [
+                'REMOTE_ADDR' => '10.0.0.1',
+                'HTTP_X_FORWARDED_FOR' => $clientIp,
+            ]))
+                ->withAttribute('site', $this->site())
+                ->withQueryParams(['from' => '2026-01-01', 'to' => '2026-01-01'])
+                ->withHeader('Authorization', 'Bearer wrong'),
+            $sys
+        ));
+        for ($i = 0; $i < 10; $i++) {
+            self::assertSame(401, $attempt('203.0.113.50')->getStatusCode());
+        }
+        self::assertSame(429, $attempt('203.0.113.50')->getStatusCode());
+        // A different client behind the same proxy is not locked.
+        self::assertSame(401, $attempt('203.0.113.51')->getStatusCode());
     }
 
     #[Test]
