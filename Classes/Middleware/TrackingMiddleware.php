@@ -110,7 +110,12 @@ class TrackingMiddleware implements MiddlewareInterface, LoggerAwareInterface
 
         $now = new \DateTimeImmutable('now');
         $currentHost = (string)$request->getUri()->getHost();
-        $referrer = $this->referrerClassifier->classify($request->getHeaderLine('Referer') ?: null, $currentHost);
+        $utmSource = $request->getQueryParams()['utm_source'] ?? null;
+        $referrer = $this->referrerClassifier->classify(
+            $request->getHeaderLine('Referer') ?: null,
+            $currentHost,
+            is_string($utmSource) ? $utmSource : null
+        );
         [$contentNamespace, $contentIdentifier] = $this->contentContextResolverRegistry->extractContext($routing);
         $normalizedParams = $request->getAttribute('normalizedParams');
         $ip = $normalizedParams !== null ? $normalizedParams->getRemoteAddress() : ($request->getServerParams()['REMOTE_ADDR'] ?? '');
