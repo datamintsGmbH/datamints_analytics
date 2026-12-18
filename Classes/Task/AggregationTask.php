@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Datamints\Analytics\Task;
 
 use Datamints\Analytics\Domain\Repository\SummaryRepository;
+use Datamints\Analytics\Service\AggregationState;
 use TYPO3\CMS\Core\Registry;
 use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -12,8 +13,6 @@ use TYPO3\CMS\Scheduler\Task\AbstractTask;
 
 class AggregationTask extends AbstractTask
 {
-    private const REGISTRY_NAMESPACE = 'datamints_analytics';
-
     /**
      * A day is final once no more data can arrive for it: the engagement beacon
      * (time, scroll depth, custom events) is accepted up to 4 hours after the page
@@ -21,13 +20,6 @@ class AggregationTask extends AbstractTask
      * rebuilt only once instead of on every run.
      */
     private const FINAL_AFTER_SECONDS = 5 * 3600;
-
-    /**
-     * Raise this when a release adds a summary statistic or changes how one is calculated
-     * (also for bug fixes in rebuildDay(), otherwise final days keep the old values): the next run then
-     * rebuilds every day for which raw data still exists, as before the first run.
-     */
-    private const AGGREGATION_VERSION = 1;
 
     /**
      * A failing day or site never blocks the remaining days, other sites or the
@@ -45,11 +37,11 @@ class AggregationTask extends AbstractTask
 
         foreach ($siteFinder->getAllSites() as $site) {
             $siteIdentifier = $site->getIdentifier();
-            $registryKey = 'aggregatedUntil:v' . self::AGGREGATION_VERSION . ':' . $siteIdentifier;
+            $registryKey = AggregationState::registryKey($siteIdentifier);
 
             try {
                 // All days before $aggregatedUntil were rebuilt successfully after they became final.
-                $aggregatedUntil = (int)$registry->get(self::REGISTRY_NAMESPACE, $registryKey, 0);
+                $aggregatedUntil = (int)$registry->get(AggregationState::REGISTRY_NAMESPACE, $registryKey, 0);
                 $advancing = true;
                 foreach ($summaryRepository->getDaysNeedingAggregation($siteIdentifier) as $day) {
                     if ($day < $aggregatedUntil) {
@@ -72,7 +64,7 @@ class AggregationTask extends AbstractTask
                         );
                     }
                 }
-                $registry->set(self::REGISTRY_NAMESPACE, $registryKey, $aggregatedUntil);
+                $registry->set(AggregationState::REGISTRY_NAMESPACE, $registryKey, $aggregatedUntil);
             } catch (\Throwable $e) {
                 $success = false;
                 $this->logger?->error(
