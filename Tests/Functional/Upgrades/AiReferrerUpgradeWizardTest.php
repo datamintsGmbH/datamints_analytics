@@ -38,7 +38,7 @@ class AiReferrerUpgradeWizardTest extends FunctionalTestCase
     private function dump(string $table): array
     {
         return GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable($table)
-            ->executeQuery('SELECT * FROM ' . $table . ' ORDER BY uid')
+            ->executeQuery('SELECT * FROM ' . $table . ' ORDER BY 1')
             ->fetchAllAssociative();
     }
 
