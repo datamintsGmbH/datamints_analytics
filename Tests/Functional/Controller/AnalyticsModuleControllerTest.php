@@ -613,6 +613,7 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertSame(1, preg_match('/<button[^>]*t3js-modal-trigger[^>]*data-content=[^>]*>\s*Neues Token erzeugen/s', $body));
         self::assertSame(1, preg_match('/<button[^>]*t3js-modal-trigger[^>]*data-content=[^>]*>\s*Deaktivieren/s', $body));
         self::assertSame(2, substr_count($body, 'data-button-ok-text='));
+        self::assertContains('@typo3/backend/modal.js', GeneralUtility::makeInstance(\TYPO3\CMS\Core\Page\AssetCollector::class)->getJavaScriptModules());
     }
 
     #[Test]
