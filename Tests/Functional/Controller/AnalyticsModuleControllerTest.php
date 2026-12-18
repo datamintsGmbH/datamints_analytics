@@ -623,7 +623,8 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         $this->setUpBackendUserAndLanguageService();
         $subject = $this->createControllerWithSites(['site-a' => 8]);
         preg_match('/analytics-api-token">([0-9a-f]{64})</', (string)$subject->indexAction($this->createApiPostRequest('activate', 'site-a'))->getBody(), $first);
-        preg_match('/analytics-api-token">([0-9a-f]{64})</', (string)$subject->indexAction($this->createApiPostRequest('rotate', 'site-a'))->getBody(), $second);
+        $created = (string)GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a')?->createdAt;
+        preg_match('/analytics-api-token">([0-9a-f]{64})</', (string)$subject->indexAction($this->createApiPostRequest('rotate', 'site-a', ['stateVersion' => $created]))->getBody(), $second);
 
         self::assertNotSame($first[1], $second[1]);
         self::assertSame(hash('sha256', $second[1]), GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a')?->tokenHash);
@@ -701,6 +702,46 @@ class AnalyticsModuleControllerTest extends FunctionalTestCase
         self::assertStringNotContainsString('view=api', $getBody);
         self::assertStringNotContainsString('Export API', $postBody);
         self::assertNull(GeneralUtility::makeInstance(ExportApiAccess::class)->get('site-a'));
+    }
+
+    #[Test]
+    public function apiReplayedRotateChangesNothing(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $oldClock = new class implements \Psr\Clock\ClockInterface {
+            public function now(): \DateTimeImmutable { return new \DateTimeImmutable('@1000000'); }
+        };
+        // enabled in the past, so a rotation really changes the version (createdAt)
+        (new ExportApiAccess(GeneralUtility::makeInstance(\TYPO3\CMS\Core\Registry::class), $this->getConnectionPool(), $oldClock))->enable('site-a', 'admin');
+        $access = GeneralUtility::makeInstance(ExportApiAccess::class);
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+        $version = (string)$access->get('site-a')?->createdAt;
+        $request = $this->createApiPostRequest('rotate', 'site-a', ['stateVersion' => $version]);
+
+        $first = (string)$subject->indexAction($request)->getBody();
+        $hashAfterFirst = $access->get('site-a')?->tokenHash;
+        $second = (string)$subject->indexAction($request)->getBody();
+
+        self::assertStringContainsString('analytics-api-token', $first);
+        self::assertSame($hashAfterFirst, $access->get('site-a')?->tokenHash);
+        self::assertStringContainsString('inzwischen geändert', $second);
+        self::assertStringNotContainsString('analytics-api-token', $second);
+    }
+
+    #[Test]
+    public function apiActivateOnActiveSiteIsRefused(): void
+    {
+        $this->setUpBackendUserAndLanguageService();
+        $access = GeneralUtility::makeInstance(ExportApiAccess::class);
+        $access->enable('site-a', 'admin');
+        $hash = $access->get('site-a')?->tokenHash;
+        $subject = $this->createControllerWithSites(['site-a' => 8]);
+
+        $body = (string)$subject->indexAction($this->createApiPostRequest('activate', 'site-a'))->getBody();
+
+        self::assertStringContainsString('bereits aktiv', $body);
+        self::assertStringNotContainsString('analytics-api-token', $body);
+        self::assertSame($hash, $access->get('site-a')?->tokenHash);
     }
 
     private function indexApiViewBody(AnalyticsModuleController $subject): string

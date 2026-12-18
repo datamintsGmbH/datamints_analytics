@@ -506,13 +506,26 @@ class AnalyticsModuleController
                 $errors[] = 'Unbekannte Site.';
             } else {
                 $user = (string)($GLOBALS['BE_USER']->user['username'] ?? '');
+                $current = $this->exportApiAccess->get($siteIdentifier);
                 try {
                     switch ($action) {
                         case 'activate':
+                            // The form token is a stateless HMAC and not consumed: a replayed or stale
+                            // POST must not silently replace a live token.
+                            if ($current !== null) {
+                                $errors[] = 'Die Schnittstelle ist bereits aktiv.';
+                                break;
+                            }
+                            $newToken = $this->exportApiAccess->enable($siteIdentifier, $user);
+                            $tokenSite = $siteIdentifier;
+                            break;
                         case 'rotate':
-                            $newToken = $action === 'activate'
-                                ? $this->exportApiAccess->enable($siteIdentifier, $user)
-                                : $this->exportApiAccess->rotate($siteIdentifier, $user);
+                            // Only rotate the state the admin was looking at (replay / second tab protection).
+                            if ($current === null || (string)$current->createdAt !== (string)($body['stateVersion'] ?? '')) {
+                                $errors[] = 'Der Zugang wurde inzwischen geändert. Bitte die Seite neu laden.';
+                                break;
+                            }
+                            $newToken = $this->exportApiAccess->rotate($siteIdentifier, $user);
                             $tokenSite = $siteIdentifier;
                             break;
                         case 'deactivate':
